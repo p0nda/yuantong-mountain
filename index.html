@@ -14,16 +14,22 @@
       <h1>圆通山</h1>
     </header>
     <aside>
-      <button id="immerse" title="隐藏界面，拖动可上下左右环视，Esc 退出">沉浸</button>
+      <button id="immerse" title="隐藏界面，拖动可上下左右环视，Esc 退出">
+        沉浸
+      </button>
+      <button id="sound" aria-pressed="false">环境音</button>
       <button id="quality">画质 · 标准</button
       ><button id="guide">⌖　园区导览</button>
     </aside>
+    <div id="marker" hidden></div>
     <main>
       <section>
         <small id="kind"></small>
         <h2 id="name">圆通花潮</h2>
         <div id="track"><i></i></div>
       </section>
+      <button id="vantage" hidden>俯瞰岛体</button>
+      <button id="back" hidden>返回导览</button>
       <nav>
         <button id="prev" aria-label="上一站">‹</button
         ><button id="play">▶　自动游</button
@@ -38,10 +44,18 @@
       <b>圆通山　 /　 春日漫游</b>
       <h2>园区点位与距离</h2>
       <div id="chart"></div>
-      <p class="key">绿点为 2022 年记录，赭色为推定位置，蓝点为镜头。<br>虚线为模拟游线，园界及真实道路未核实。</p>
-      <details id="measure"><summary>测量设施间距</summary>
-       <select id="from" aria-label="起点"></select> 至 <select id="to" aria-label="终点"></select>
-       <output></output>
+      <p class="key">
+        绿点为 2022 年记录，赭色为推定位置，蓝点为镜头。<br />虚线为模拟游线，园界及真实道路未核实。
+      </p>
+      <details id="measure">
+        <summary>测距与定位 · 45 处历史记录</summary>
+        <select id="from" aria-label="起点"></select>
+        至
+        <select id="to" aria-label="终点"></select>
+        <output aria-live="polite"></output>
+        <p id="row"></p>
+        <button id="locate">在步道上查看终点方向</button>
+        <p>也可依次点地图上的两个绿点测距。点位标记不代表设施已建模。</p>
       </details>
       <div id="list"></div>
       <p>猴山未定位，独立查看。距离为平面直线估算。</p>

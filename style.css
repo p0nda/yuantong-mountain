@@ -246,20 +246,206 @@ a {
 .immersive #immerse:hover {
   opacity: 1;
 }
-#map{width:min(650px,96vw);max-height:94dvh;overflow:auto;border-radius:18px}
-#chart{margin:10px 0}
-#chart svg{max-height:40dvh}
-#chart g:not([data-stop]){cursor:default}
-#measure{font-size:13px;margin:10px auto}
-summary{cursor:pointer;text-decoration:underline;text-underline-offset:3px}
-select{font:inherit;max-width:40%;padding:6px;margin:8px 0;border:1px solid #bbc9bc;border-radius:6px;background:white;color:inherit}
-output{display:block}
-#map p{line-height:1.6;margin-top:8px}
-#list{grid-template-columns:repeat(3,1fr)}
-#list button{padding:8px 2px}
-#list button:last-child{grid-column:1/-1}
-#kind,#help{background:#162a2375;border-radius:6px;padding:4px 9px}
-#help{font-size:12px}
-main{pointer-events:none}
-@media(max-width:590px){#list{grid-template-columns:1fr 1fr}#list button:last-child{grid-column:auto}#map{padding:16px 12px}#map h2{font-size:20px}#help{max-width:94vw;white-space:normal}}
-button{pointer-events:auto}
+#map {
+  width: min(650px, 96vw);
+  max-height: 94dvh;
+  overflow: auto;
+  border-radius: 18px;
+}
+#chart {
+  margin: 10px 0;
+}
+#chart svg {
+  max-height: 40dvh;
+}
+#chart g:not([data-stop]) {
+  cursor: default;
+}
+#measure {
+  font-size: 13px;
+  margin: 10px auto;
+}
+summary {
+  cursor: pointer;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+select {
+  font: inherit;
+  max-width: 40%;
+  padding: 6px;
+  margin: 8px 0;
+  border: 1px solid #bbc9bc;
+  border-radius: 6px;
+  background: white;
+  color: inherit;
+}
+output {
+  display: block;
+}
+#map p {
+  line-height: 1.6;
+  margin-top: 8px;
+}
+#list {
+  grid-template-columns: repeat(3, 1fr);
+}
+#list button {
+  padding: 8px 2px;
+}
+#list button:last-child {
+  grid-column: 1/-1;
+}
+#kind,
+#help {
+  background: #162a2375;
+  border-radius: 6px;
+  padding: 4px 9px;
+}
+#help {
+  font-size: 12px;
+}
+main {
+  pointer-events: none;
+}
+@media (max-width: 590px) {
+  #list {
+    grid-template-columns: 1fr 1fr;
+  }
+  #list button:last-child {
+    grid-column: auto;
+  }
+  #map {
+    padding: 16px 12px;
+  }
+  #map h2 {
+    font-size: 20px;
+  }
+  #help {
+    max-width: 94vw;
+    white-space: normal;
+  }
+}
+button {
+  pointer-events: auto;
+}
+#chart svg.picking [data-stop] {
+  display: none;
+}
+#chart svg.picking circle[fill='#387864'] {
+  r: 10px;
+  cursor: crosshair;
+}
+#locate,
+#vantage,
+#back {
+  padding: 10px 15px;
+  margin: 6px;
+  color: #173f37;
+  background: #fffdf3;
+}
+#marker {
+  position: fixed;
+  color: #fff;
+  background: #114639e6;
+  padding: 8px 12px;
+  border-radius: 8px;
+  transform: translate(-50%, -155%);
+  pointer-events: none;
+}
+#marker:after {
+  content: '';
+  position: absolute;
+  left: calc(50% - 5px);
+  bottom: -22px;
+  width: 10px;
+  height: 10px;
+  border: 2px solid white;
+  background: #c87a32;
+  border-radius: 50%;
+}
+.immersive #marker {
+  display: none;
+}
+#sound[aria-pressed='true'] {
+  background: #144f44;
+  color: white;
+}
+#kind,
+#name {
+  white-space: normal;
+}
+#name {
+  max-width: 90vw;
+  margin: 5px auto;
+}
+@media (max-width: 740px) {
+  aside {
+    display: grid;
+    grid-template-columns: auto auto;
+    gap: 5px;
+  }
+  aside button {
+    padding: 9px 11px;
+    font-size: 12px;
+  }
+  header h1 {
+    font-size: 29px;
+  }
+  header b {
+    font-size: 9px;
+    letter-spacing: 0.04em;
+  }
+  main #name {
+    font-size: 23px;
+  }
+}
+@media (max-width: 370px) {
+  header b {
+    display: none;
+  }
+}
+#study-ruler {
+  display: none;
+  position: fixed;
+  width: 100vw;
+  height: 100dvh;
+  max-height: none;
+  inset: 0;
+  pointer-events: none;
+  z-index: 1;
+  filter: drop-shadow(0 1px 3px #23180766);
+}
+#view {
+  position: fixed;
+  inset: 0;
+}
+.studying main section {
+  display: none;
+}
+.studying main:before {
+  inset: -25px -100vw -10vh;
+}
+#name {
+  font-size: clamp(18px, 3.2vw, 27px);
+}
+#name:not([hidden]) {
+  text-shadow: 0 1px 7px #13332b;
+}
+@media (max-width: 620px) {
+  main {
+    bottom: 2%;
+  }
+  main p {
+    margin: 7px auto;
+  }
+  #track {
+    margin: 6px auto 10px;
+  }
+  main #help {
+    font-size: 11px;
+  }
+  .studying main #help {
+    max-width: 92vw;
+  }
+}

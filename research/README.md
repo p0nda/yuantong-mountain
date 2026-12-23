@@ -1,5 +1,38 @@
-# 圆通山空间资料
+# 圆通山的空间依据与误差
 
-本版为地理校准中的快照，未达到实测 1∶1。导览虚线是推定路线，不作现场导航。猴山为无地理位置的独立比例研究，岛径、沟宽、沟深、高度均为模拟参数。
+**这版可以核对历史设施的相对位置，不能作为当前园区的实测地图。** 45 个历史点位东西跨度约 847 米、南北跨度约 454 米。两种跨度是坐标极值之差，不能用相乘的结果推断园区面积。地图的虚线、地形高程、建筑外形、展区轮廓和观察机位均为模拟。沿虚线行走一圈的模型平面距离约为 2.26 公里，未核实现场是否连通或可通行。
 
-[2022 年设施点表](https://github.com/Pyjacc/data-poi/blob/461672cb9e706a32119d9fd81e88e5e3af5c20b2/part6.tar.gz) 见 part6/云南省/昆明市/五华区2.xlsx，行号见 landmarks.js。东门以五华区1.xlsx 3845 行原售票处为线索。[Tracel 设施点](https://github.com/HirasawaReisa/Tracel/blob/3d3d325202827ebe9a135bed03ffeec714409f9f/data/raw/facilities_raw.json#L10796-L10858) 仅按缅甸战役中国阵亡将士碑相对偏移推算北门和牌坊候选位置。可能涉及 [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright) 数据。园区边界、道路和猴山尺寸尚待核实。
+## 如何复核
+
+安装依赖后，在项目根目录运行 `node scripts/check-map.mjs`。脚本在本地重建与场景同参数的 Three.js 曲线，按约 0.1 米间距采样，检查历史点位换算、观景站次序、跳转精度和两处动物展区围栏。下列数字按米取近似值，表示模型几何结果，不表示资料的定位精度。
+
+| 可复核的对象 | 计算结果 | 解读 |
+| --- | ---: | --- |
+| 会泽亭至明朝城墙残段 | 852 米 | 两点直线，东西分量约 847 米 |
+| 圆通花潮至犀牛馆 | 111 米 | 直线，非游览里程 |
+| 大象馆至犀牛馆 | 398 米 | 大象馆在犀牛馆西北侧 |
+| 高空观览车至大象馆 | 204 米 | 用于校核西侧设施分布 |
+| 两座纪念碑 | 64 米 | 表中第 380 和 387 行是两个不同点 |
+| 旋转天鹅、音乐船、蛇园、纪念牌遗址至模拟步道中心线 | 25.4、7.8、22.1、8.7 米 | 核对的是标记点，不能推定建筑不与道路相交 |
+| 犀牛馆、大象馆围栏轴线至模拟步道中心线最近处 | 3.23、4.34 米 | 当前路宽 5.1 米，两处模拟围栏均在铺装外 |
+
+9 个沿线站点分别拥有观察点和视线目标。跳转位置与设计观察点的平面误差不超过 0.17 米。最靠近路线的非赏花历史点是鹤鸣园，离中心线约 3.09 米，仍需核实设施边界。猴山单独展示，不属于第十个地理位置。
+
+## 点位来源与配准
+
+1. [Pyjacc 全国省会城市 POI 存档](https://github.com/Pyjacc/data-poi/blob/461672cb9e706a32119d9fd81e88e5e3af5c20b2/part6.tar.gz) 中的 `part6/云南省/昆明市/五华区2.xlsx` 记录于 2022 年 9 月。已逐项核对 [landmarks.js](../landmarks.js) 的 45 对经纬度。首列为工作表行号，含标题行。原表 `xo_wkt2` 和 `xo_wkt3` 分别为经度和纬度，未明确标注大地基准。档案 SHA-256 为 `4fd97920f2bf17a2dd8b6c1eaeae3ca5fcc25e7fee4aed1e87f67768a0bc9659`。
+2. [另一份昆明地点表](https://github.com/Joshua-sung/cwmaps/blob/b1e5c870d12b1a621ba86b19e272f229a7f82c3b/China/Kunming_combined_places.csv) 第 192 项圆通山（102.711621，25.052691）作为局部原点。X 向东，按每度 111320 米乘原点纬度余弦换算。Z 向南，纬度每度折算 110775 米。该表第 113 项与前一来源第 380 行纪念碑坐标相差约 0.11 米，可能共享上游数据，不能据此认定绝对定位达到分米级。
+3. [Tracel 设施记录](https://github.com/HirasawaReisa/Tracel/blob/3d3d325202827ebe9a135bed03ffeec714409f9f/data/raw/facilities_raw.json#L10796-L10858) 的 `dest_idx=137` 对应[云南大学周边](https://github.com/HirasawaReisa/Tracel/blob/3d3d325202827ebe9a135bed03ffeec714409f9f/data/raw/destinations_raw.json)。以两表共有的缅甸战役中国阵亡将士碑（第 387 行）平移配准，得到“圆通山石牌坊文物介绍”和“北门”的候选位置。介绍牌和牌坊本体可能相隔若干米，通用名称“北门”的归属未核实。单点平移无法校正旋转与比例。该来源可能涉及 [© OpenStreetMap contributors，ODbL](https://www.openstreetmap.org/copyright)。
+4. 东门参考 `五华区1.xlsx` 第 3845 行“昆明动物园东门原售票处房屋”。第 3914 行提供游客中心附近的另一处线索。两者均不等于当前检票口。表中第 718 行大象馆与第 714 行亚洲象相距约 5 米，第 726 行亚洲象馆却相距约 73 米。项目使用第 718 行，保留其他记录供核查。鹦鹉乐园与非洲鸵鸟的记录仅相隔 0.32 米，体现了点位可能重复或共用定位的风险。
+
+## 边界和地形仍缺少什么
+
+[去哪儿旅行条目存档](https://github.com/Diraw/Data-Collection-Process-for-the-2024-Huashu-Cup-C-Problem/blob/6061ddfdad052974622843b6bc29b975f6033a09/附件/昆明.csv#L100-L109) 将圆通山描述为形似柳叶、东西长而南北窄，面积约 26 公顷。该数字没有附界线，不能直接转成园区多边形。[昆明建筑轮廓研究](https://github.com/rsyangms/Building-Contours-Kunming) 提供的是城市建筑识别结果，叠图仅用于粗查相对分布，并未导入模型作为围墙或步道。
+
+## 猴山单独研究
+
+[园方说明转载](https://github.com/nuz007/qqnews/blob/4299fdae51a7486005f046e03b6cb9cfe2c8f82f/2024-01-27/昆明动物园：决定立即采用诱捕方式将猫移出猴山.md#L5-L17) 提到“猴山地形复杂、洞穴较多”。[历史报道检索摘要](https://github.com/frankyZhang/User_Preference_Prediction/blob/faf7f4fd788cbde71eff7b61adc6f0bc60990ca4/SERP_sogou/美猴王_sogou.html#L1197-L1200) 中的“飞跃4米隔离沟”不能证明现状沟宽或沟深，更不能反推猴山总面积。
+
+[monkey.js](../monkey.js) 暂定岛体直径 36 米、沟宽 4 米、沟深 3.4 米、山顶高度 6.8 米，均为研究参数。尚无可配准的实测平面图或可靠坐标。后续需分别量取岛体边缘、沟外沿和观众步道，再用不同角度的实拍交叉验证。未能访问的小红书及视频站点没有作为证据引用。
+
+[查看竖屏俯视截图与假设尺寸](../previews/monkey-study.jpg)

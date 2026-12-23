@@ -409,7 +409,7 @@ function elephant(g, skin) {
 }
 // The exhibit grows behind the animals. Keep the visitor side clear of the
 // paved route even at the tight turns, based on the actual route samples.
-function boundary(s, r) {
+export function boundary(s, r) {
   const [x, z] = s.look
   const road = new T.CatmullRomCurve3(
     circuit.map(([u, v]) => new V(u, 0, v)),

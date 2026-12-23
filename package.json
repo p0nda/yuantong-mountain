@@ -3,10 +3,12 @@
   "version": "1.0.0",
   "description": "虚拟圆通山",
   "scripts": {
-    "test": "node scripts/survey.mjs --test && node test.mjs",
+    "test": "node scripts/survey.mjs --test && node scripts/check-map.mjs && node test.mjs",
     "dev": "vite",
     "build": "vite build --base=./",
-    "survey": "node scripts/survey.mjs"
+    "survey": "node scripts/survey.mjs",
+    "check-map": "node scripts/check-map.mjs",
+    "film": "node scripts/record.mjs && node scripts/compose.mjs"
   },
   "repository": {
     "type": "git",
