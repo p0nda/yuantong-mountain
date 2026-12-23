@@ -1,0 +1,29 @@
+{
+  "name": "yuantong-mountain",
+  "version": "1.0.0",
+  "description": "虚拟圆通山",
+  "scripts": {
+    "test": "node scripts/survey.mjs --test && node test.mjs",
+    "dev": "vite",
+    "build": "vite build --base=./",
+    "survey": "node scripts/survey.mjs"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/p0nda/yuantong-mountain.git"
+  },
+  "keywords": [],
+  "author": "",
+  "type": "module",
+  "bugs": {
+    "url": "https://github.com/p0nda/yuantong-mountain/issues"
+  },
+  "homepage": "https://github.com/p0nda/yuantong-mountain#readme",
+  "dependencies": {
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "playwright-core": "^1.66.0",
+    "vite": "^7.3.8"
+  }
+}

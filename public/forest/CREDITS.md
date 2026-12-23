@@ -1,0 +1,2 @@
+- oak_color_1k.jpg、oak_normal_1k.jpg、ash_color.png、oak_color.png 和 ambience.mp3 来自 Daniel Greenheck 的 [EZ-Tree 1.1.0](https://www.npmjs.com/package/@dgreenheck/ez-tree/v/1.1.0)，保留 [MIT 许可](./EZ-Tree-LICENSE.txt)。声音为通用林间环境录音，并非圆通山现场采录。
+- blossom.png 为本项目生成的透明重瓣樱花枝簇贴图，非实拍。

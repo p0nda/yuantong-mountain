@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <link rel="icon" href="data:," />
+    <title>圆通山 · 春日漫游</title>
+    <link rel="stylesheet" href="/style.css" />
+  </head>
+  <body>
+    <canvas id="view" aria-label="三维园区，方向键移动与环视"></canvas>
+    <header>
+      <b>昆明动物园　 /　 春日漫游</b>
+      <h1>圆通山</h1>
+    </header>
+    <aside>
+      <button id="immerse" title="隐藏界面，拖动可上下左右环视，Esc 退出">沉浸</button>
+      <button id="quality">画质 · 标准</button
+      ><button id="guide">⌖　园区导览</button>
+    </aside>
+    <main>
+      <section>
+        <small id="kind"></small>
+        <h2 id="name">圆通花潮</h2>
+        <div id="track"><i></i></div>
+      </section>
+      <nav>
+        <button id="prev" aria-label="上一站">‹</button
+        ><button id="play">▶　自动游</button
+        ><button id="next" aria-label="下一站">›</button>
+      </nav>
+      <button id="ride" hidden>乘坐摩天轮</button>
+      <button id="speed" hidden>加速</button>
+      <p id="help">上下拖动或滚轮前行　·　左右拖动环顾</p>
+    </main>
+    <dialog id="map">
+      <button id="close" aria-label="关闭">×</button>
+      <b>圆通山　 /　 春日漫游</b>
+      <h2>园区点位与距离</h2>
+      <div id="chart"></div>
+      <p class="key">绿点为 2022 年记录，赭色为推定位置，蓝点为镜头。<br>虚线为模拟游线，园界及真实道路未核实。</p>
+      <details id="measure"><summary>测量设施间距</summary>
+       <select id="from" aria-label="起点"></select> 至 <select id="to" aria-label="终点"></select>
+       <output></output>
+      </details>
+      <div id="list"></div>
+      <p>猴山未定位，独立查看。距离为平面直线估算。</p>
+    </dialog>
+    <div id="loading">正在进入圆通山…　<a href="./classic.html">轻量版</a></div>
+    <script type="module" src="/main.js"></script>
+  </body>
+</html>

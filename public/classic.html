@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>圆通山 · 春日漫游</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#add8da;color:#193f3b;font:14px system-ui}canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
+header,footer,aside{position:fixed;pointer-events:none}header{background:radial-gradient(ellipse,#fff9e9ed,transparent 72%);padding:25px;margin:-25px;top:5%;left:5%}h1{font: bold clamp(36px,5vw,74px) serif;letter-spacing:.15em;margin:5px 0}small{letter-spacing:.24em;font-weight:600}
+aside{right:4%;top:5%;text-align:right}button{pointer-events:auto;cursor:pointer;color:inherit;border:none;border-radius:32px;background:#fffcf1e8;padding:12px 18px;font:inherit}button:hover{background:white}button[aria-pressed=true],#play{background:#194c46;color:white}
+footer{bottom:5%;width:100%;text-align:center}nav{background:#fffcf1ed;padding:5px;display:inline-flex;border-radius:40px;box-shadow:0 6px 25px #13342c33}nav button{background:none}p{margin:9px 0}#tip{color:white;text-shadow:0 1px 5px #142d22,0 0 9px #142d22}progress{width:100%;height:5px;accent-color:#b54f59}#info{display:none;background:#fffaf0;padding:12px;border-radius:12px;line-height:1.8}
+@media(max-width:600px){button{padding:11px 10px;font-size:13px}small{font-size:10px}aside{top:3%}header{top:3%}#info{margin-top:50px}}
+</style>
+<canvas id="view" aria-label="圆通山春日步道，拖动或使用方向键漫游"></canvas>
+<header><small>昆明　/　春日漫游</small><h1>圆通山</h1><span id="station"></span><progress max="100" value="0"></progress></header>
+<aside><button id="check">设备检测</button><p id="info"></p></aside>
+<footer><p id="tip">上下拖动或滚轮前行 · 左右拖动环顾</p>
+<nav><button>樱花道</button><button>海棠坡</button><button>望山亭</button><button id="play">▶ 自动游</button></nav></footer>
+<script>
+const $=s=>document.querySelector(s), canvas=$('canvas'), c=canvas.getContext('2d')
+const buttons=[...document.querySelectorAll('nav button')]
+let w,h,d=0,yaw=0,playing=false,seed=21
+const rand=()=> (seed=seed*16807%2147483647)/2147483647
+const clamp=(x,a,b)=>Math.min(b,Math.max(a,x))
+function oval(x,y,a,b,color){
+ c.fillStyle=color;c.beginPath();c.ellipse(x,y,a,b,0,0,Math.PI*2);c.fill()
+}
+function poly(color,...points){
+ c.fillStyle=color;c.beginPath()
+ for(let i=0;i<points.length;i+=2)c.lineTo(points[i],points[i+1])
+ c.closePath();c.fill()
+}
+function grad(y,end,a,b){
+ const g=c.createLinearGradient(0,y,0,end);g.addColorStop(0,a);g.addColorStop(1,b);return g
+}
+// Cache layered tree silhouettes so software rendering stays inexpensive.
+function tree(type){
+ const t=document.createElement('canvas');t.width=480;t.height=560
+ const g=t.getContext('2d'), palette=[
+ ['#b95e79','#ea8fa1','#ffb9bd','#ffe1d6'],
+ ['#943d57','#ca4d69','#f78085','#ffb29f'],
+ ['#27584b','#47775a','#78a163','#afc777']][type]
+ function branch(x,y,len,angle,n){
+  const X=x+len*Math.sin(angle),Y=y-len*Math.cos(angle)
+  g.strokeStyle='#503638';g.lineWidth=n*n*1.4;g.lineCap='round'
+  g.beginPath();g.moveTo(x,y);g.lineTo(X,Y);g.stroke()
+  if(n>1){
+   for(let i=-1;i<=1;i++)branch(X,Y,len*.69,angle+i*.67+rand()*.44-.22,n-1)
+  }else for(let k=0;k<4;k++)for(let j=0;j<22;j++){
+   g.fillStyle=palette[k];g.beginPath()
+   g.arc(X+rand()*76-38,Y+rand()*47-12*k,2+rand()*(13-k*3),0,7);g.fill()
+  }
+ }
+ branch(240,558,155,.06,5);return t
+}
+const trees=Array.from({length:9},(_,i)=>tree(i%3))
+function pavilion(x,y,s){
+ c.save();c.translate(x,y);c.scale(s,s)
+ for(let i=-3;i<=3;i+=2){c.fillStyle='#973f32';c.fillRect(i*14,-53,6,53)}
+ for(let i=0;i<2;i++){
+  poly('#b64f38',-60,-54,0,-80,60,-54,43,-46,-43,-46)
+  poly('#233e3d',-71,-64,-42,-61,0,-93,42,-61,71,-64,53,-52,-53,-52)
+  poly('#577270',-42,-61,0,-93,14,-60)
+  c.translate(0,-32);c.scale(.68,.68)
+ }
+ oval(0,-98,4,10,'#b87e39');c.restore()
+}
+function render(){
+ seed=51
+ const horizon=h*.46, f=Math.min(w*.95,h*.86),center=w/2+yaw*w
+ c.fillStyle=grad(0,horizon,'#89cdd9','#fff0d2');c.fillRect(0,0,w,horizon+1)
+ oval(w*.63+yaw*w*.22,h*.22,h*.064,h*.064,'#fff6d6')
+ for(let layer=0;layer<4;layer++){
+  c.beginPath();c.moveTo(0,horizon)
+  for(let x=0;x<=w+4;x+=4){
+   let a=x/h-yaw*.36+layer*3
+   c.lineTo(x,horizon-h*(.18-layer*.039+.044*Math.sin(a*7)+.013*Math.sin(a*23)+rand()*.008))
+  }
+  c.lineTo(w,horizon);c.fillStyle=['#b2c9be','#91b5ac','#67978b','#416e61'][layer];c.fill()
+ }
+ c.fillStyle=grad(horizon,h,'#adc377','#487751');c.fillRect(0,horizon,w,h)
+ const bottom=center+Math.sin(d*.12)*f*.09
+ poly(grad(horizon,h,'#fff0c9','#d79d7e'),center,horizon,bottom+f*.68,h,bottom-f*.68,h)
+ for(let i=0;i<1600;i++){
+  let r=rand(),x=rand()*w,y=horizon+r*(h-horizon)
+  let path=Math.abs(x-center-(bottom-center)*r)<f*.68*r
+  oval(x,y,r*5,r*1.8,path?(i%2?'#ffe2d890':'#b7745c44'):(i%3?'#ffbbc3':'#fff2ab'))
+ }
+ const scale=f/(107-d)
+ pavilion(center,horizon+scale*1.8,scale*.056)
+ for(let row=26;row>=0;row--){
+  const z=5+row*3.8-d
+  if(z<=1)continue
+  const s=f/z,y=horizon+s*1.8
+  for(let side of [-1,1]){
+   const x=center+side*s*(2.55+.25*Math.sin(row*13))
+   c.globalAlpha=Math.min(1,24/z,(z-1)/3)
+   oval(x,y,s*2.2,s*.26,'#4b392936')
+   const type=row<10?0:row<19?1:2
+   c.drawImage(trees[type+3*(row%3)],x-s*2.75,y-s*7.7,s*5.5,s*7.7)
+   c.globalAlpha=1
+  }
+ }
+ const idx=d<32?0:d<69?1:2
+ buttons.slice(0,3).forEach((b,i)=>b.setAttribute('aria-pressed',i===idx))
+ $('#station').textContent='0'+(idx+1)+'　'+buttons[idx].textContent+'　·　'+Math.round(d)+'%'
+ $('progress').value=d
+}
+function resize(){
+ w=innerWidth;h=innerHeight
+ const ratio=Math.min(devicePixelRatio,1.5,Math.sqrt(1900000/(w*h)))
+ canvas.width=w*ratio;canvas.height=h*ratio;c.setTransform(ratio,0,0,ratio,0,0);render()
+}
+function move(delta,turn=0){
+ d=clamp(d+delta,0,100);yaw=clamp(yaw+turn,-.48,.48);render()
+}
+let timer
+function auto(on){
+ playing=on;clearInterval(timer);$('#play').textContent=on?'Ⅱ 暂停':'▶ 自动游'
+ if(on){
+  if(d===100)move(-100)
+  timer=setInterval(()=>{move(.15);if(d===100)auto(false)},50)
+ }
+}
+buttons.slice(0,3).forEach((b,i)=>b.onclick=()=>{auto(false);yaw=0;move([0,48,100][i]-d)})
+$('#play').onclick=()=>auto(!playing)
+let last
+canvas.onpointerdown=e=>{auto(false);canvas.setPointerCapture(e.pointerId);last=e}
+canvas.onpointermove=e=>{
+ if(canvas.hasPointerCapture(e.pointerId)&&last){
+  move((last.clientY-e.clientY)*.055,(e.clientX-last.clientX)/w);last=e
+ }
+}
+canvas.onwheel=e=>{auto(false);move(e.deltaY*.018)}
+window.onkeydown=e=>{
+ const step={ArrowUp:[1],ArrowDown:[-1],ArrowLeft:[0,.04],ArrowRight:[0,-.04]}[e.key]
+ if(step){auto(false);move(...step)}
+}
+$('#check').onclick=()=>{
+ const box=$('#info')
+ box.textContent='Canvas 2D 正常 · '+canvas.width+' × '+canvas.height+' 画布 · '+(navigator.hardwareConcurrency||'未知')+' 逻辑核'
+ box.style.display=box.style.display==='block'?'none':'block'
+}
+window.onresize=resize;resize()
+</script></html>
