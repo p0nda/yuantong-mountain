@@ -1,34 +1,108 @@
 import { landmarks } from './landmarks.js'
 import { walkStops } from './park.js'
+import {
+  ZOO_BOUNDARY,
+  CONTOURS,
+  WATER,
+  ENCLOSURES,
+  PATHS,
+  MONKEY_HILL,
+  RIDES,
+  MONUMENTS,
+} from './park-data.js'
 
-// The grid has the same metre scale on both axes. Do not draw a park
-// boundary by joining the peripheral points: the source only contains POIs.
+const polyStr = (pts) => pts.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ')
+
+// True 1:1 cartographic park map sharing the exact metric coordinates of the 3D scene.
+// © OpenStreetMap contributors, ODbL 1.0 | DEM: AWS Terrarium z=15
 export function mapSvg(route) {
-  const line = route
-    .getSpacedPoints(750)
+  const tour = route
+    .getSpacedPoints(800)
     .map((p) => p.x.toFixed(1) + ',' + p.z.toFixed(1))
     .join(' ')
-  return `<svg viewBox="-638 -405 988 699" xmlns="http://www.w3.org/2000/svg" aria-label="上北下南，网格间距100米">
- <defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#a1baa9" stroke-width="1.5"/></pattern></defs>
- <rect x="-638" y="-405" width="988" height="699" fill="#eef3ea"/>
- <rect x="-638" y="-405" width="988" height="699" fill="url(#grid)"/>
- <g fill="#2d524c" font-size="25"><text x="239" y="-342">↑ 北</text>
- <path d="M-582 218v12h100v-12" fill="none" stroke="#2d524c" stroke-width="4"/><text x="-578" y="264">100 m</text></g>
- <polyline class="walk" stroke="#987453" fill="none" stroke-width="4" stroke-dasharray="8 8" points="${line}"/>
- ${landmarks.map((p) => `<circle cx="${p.xy[0]}" cy="${p.xy[1]}" r="6" fill="#387864"><title>${p.name} · 表中第 ${p.row} 行</title></circle>`).join('')}
- <g fill="#3e5c50" font-size="23" stroke="#eef3ea" stroke-width="6" paint-order="stroke">
- <text x="-608" y="-39">会泽亭</text><text x="-459" y="-129">唐继尧墓</text><text x="-360" y="-363">斑马</text><text x="-290" y="-195">猛兽区</text>
- <text x="-380" y="6">鸟园</text><text x="98" y="-128">轩舜游乐园</text><text x="72" y="102">鹤鸣园</text><text x="98" y="32">明城墙残段</text></g>
+
+  const contourSvg = CONTOURS.map((c) =>
+    c.lines
+      .map(
+        (ln) =>
+          `<polyline fill="none" stroke="${c.ele % 10 === 0 ? '#9ab19e' : '#bfd1c2'}" stroke-width="${c.ele % 10 === 0 ? 1.5 : 1}" points="${polyStr(ln)}"/>`,
+      )
+      .join(''),
+  ).join('')
+
+  const encPolys = [
+    [ENCLOSURES.peacock.pts, '#d9e5cf', '#9cb491'],
+    [ENCLOSURES.aviary.pts, '#dce6d8', '#8ca48d'],
+    [ENCLOSURES.elephant_main.pts, '#e6d8c3', '#ab9577'],
+    [ENCLOSURES.elephant_west.pts, '#e6d8c3', '#ab9577'],
+    [ENCLOSURES.rhino.pts, '#e6d8c3', '#ab9577'],
+    [ENCLOSURES.giraffe.pts, '#e7dbc6', '#b09a78'],
+    [ENCLOSURES.panda.pts, '#dce6cf', '#93a884'],
+    [ENCLOSURES.reptile.pts, '#dedbd0', '#969386'],
+    ...ENCLOSURES.carnivore.map((c) => [c.pts, '#e3d1c2', '#a8846f']),
+  ]
+    .map(
+      ([pts, fill, stroke]) =>
+        `<polygon points="${polyStr(pts)}" fill="${fill}" stroke="${stroke}" stroke-width="1.3"/>`,
+    )
+    .join('')
+
+  const pathSvg = PATHS.map((p) => {
+    const stroke =
+      p.kind === 'steps' ? '#b88c66' : p.kind === 'main' ? '#fffcf4' : '#e9e4d7'
+    const width = p.kind === 'main' ? 3.2 : p.kind === 'steps' ? 2.4 : 1.7
+    const dash = p.kind === 'steps' ? ' stroke-dasharray="3 2"' : ''
+    return `<polyline fill="none" stroke="${stroke}" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round"${dash} points="${polyStr(p.pts)}"/>`
+  }).join('')
+
+  const tombC = MONUMENTS.tomb.center
+  return `<svg viewBox="-520 -345 1040 700" xmlns="http://www.w3.org/2000/svg" aria-label="昆明动物园 1:1 实测地图，上北下南，网格间距100米">
+ <defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#c3d4c6" stroke-width="1"/></pattern></defs>
+ <rect x="-520" y="-345" width="1040" height="700" fill="#e7efe5"/>
+ <rect x="-520" y="-345" width="1040" height="700" fill="url(#grid)"/>
+ <polygon points="${polyStr(ZOO_BOUNDARY)}" fill="#d3e3d0" stroke="#537961" stroke-width="3"/>
+ ${contourSvg}
+ <polygon points="${polyStr(RIDES.zone)}" fill="#ebd9c7" stroke="#c7a585" stroke-width="1.4" opacity="0.85"/>
+ ${encPolys}
+ <polygon points="${polyStr(WATER.pond.pts)}" fill="#9ec6cc" stroke="#5e8d95" stroke-width="1.6"/>
+ <polygon points="${polyStr(MONUMENTS.dianxi_plaza.pts)}" fill="#dcd7cd" stroke="#9d9689" stroke-width="1.2"/>
+ <circle cx="${tombC[0]}" cy="${tombC[1]}" r="${MONUMENTS.tomb.radius}" fill="#c9cbc5" stroke="#6f736d" stroke-width="2"/>
+ <polygon points="${polyStr(MONKEY_HILL.wall)}" fill="#cad2d0" stroke="#425855" stroke-width="2"/>
+ <polygon points="${polyStr(MONKEY_HILL.rock)}" fill="#99968d" stroke="#58554e" stroke-width="1.5"/>
+ ${pathSvg}
+ <polyline class="walk" stroke="#9c6838" fill="none" stroke-width="3.4" stroke-dasharray="8 7" opacity="0.92" points="${tour}"/>
+ <g fill="#2b524a" font-size="22" font-weight="600">
+  <text x="415" y="-295">↑ 北</text>
+  <path d="M-470 285v12h100v-12" fill="none" stroke="#2b524a" stroke-width="3.5"/>
+  <text x="-462" y="328">100 m</text>
+ </g>
+ <g fill="#314e44" font-size="18" stroke="#e7efe5" stroke-width="4.5" paint-order="stroke">
+  <text x="-385" y="-4">孔雀园</text>
+  <text x="-288" y="-175">大象馆</text>
+  <text x="-208" y="-30">游乐园</text>
+  <text x="-284" y="45">唐继尧墓</text>
+  <text x="-76" y="-134">猛兽区</text>
+  <text x="128" y="-128">长颈鹿馆</text>
+  <text x="58" y="-92">犀牛馆</text>
+  <text x="148" y="-24">圆通花潮</text>
+  <text x="355" y="25">猴山</text>
+  <text x="328" y="198">水禽池</text>
+  <text x="415" y="275">东门</text>
+  <text x="20" y="-190">北门</text>
+  <text x="372" y="128">明城墙</text>
+ </g>
+ ${landmarks.map((p) => `<circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="5" fill="#2c7a62"><title>${p.name} · 五华区2.xlsx 第 ${p.row} 行</title></circle>`).join('')}
  ${walkStops
    .map(
-     (s, i) => `<g data-stop="${i}" transform="translate(${s.look})">
- <circle r="22" fill="${s.reference ? '#15544c' : '#ac5540'}" stroke="#fffdf2" stroke-width="3"/>
- <text fill="white" y="8" text-anchor="middle" font-size="24">${i + 1}</text><title>${s.name}</title></g>`,
+     (s, i) => `<g data-stop="${i}" transform="translate(${s.x} ${s.z})">
+ <circle r="19" fill="${s.isMonkey ? '#9c4e38' : '#145247'}" stroke="#fffdf4" stroke-width="2.6"/>
+ <text fill="white" y="6.5" text-anchor="middle" font-size="19" font-weight="600">${i + 1}</text><title>${s.name}</title></g>`,
    )
    .join('')}
- <circle id="dot" r="11" stroke="#fff" stroke-width="4" fill="#1d67c0" pointer-events="none" visibility="hidden"/>
+ <circle id="dot" r="10" stroke="#fff" stroke-width="3.5" fill="#1d67c0" pointer-events="none" visibility="hidden"/>
  </svg>`
 }
+
 export function measurements(root) {
   const a = root.querySelector('#from'),
     b = root.querySelector('#to')
@@ -41,10 +115,10 @@ export function measurements(root) {
   b.value = 369
   const ring = () => {
     const g = document.createElementNS('http://www.w3.org/2000/svg', 'circle')
-    g.setAttribute('r', 28)
+    g.setAttribute('r', 24)
     g.setAttribute('fill', 'none')
     g.setAttribute('stroke', '#e09b27')
-    g.setAttribute('stroke-width', 4)
+    g.setAttribute('stroke-width', 3.5)
     g.setAttribute('pointer-events', 'none')
     root.querySelector('svg').append(g)
     return g
@@ -70,8 +144,6 @@ export function measurements(root) {
   update()
 }
 
-// In measurement mode all historical POIs are selectable, including those
-// under station badges. Identical or tightly spaced records remain in menus.
 export function inspectPoints(root, route, inspect) {
   const panel = root.querySelector('#measure')
   const svg = root.querySelector('svg')
@@ -80,7 +152,7 @@ export function inspectPoints(root, route, inspect) {
     b = root.querySelector('#to')
   const ruler = document.createElementNS(svg.namespaceURI, 'line')
   ruler.setAttribute('stroke', '#c57816')
-  ruler.setAttribute('stroke-width', '4')
+  ruler.setAttribute('stroke-width', '3.5')
   ruler.setAttribute('stroke-dasharray', '9 4')
   ruler.setAttribute('pointer-events', 'none')
   line.after(ruler)
@@ -118,7 +190,7 @@ export function inspectPoints(root, route, inspect) {
     root.querySelector('#row').textContent =
       '五华区2.xlsx　第 ' +
       end.row +
-      ' 行　·　距模拟步道中心约 ' +
+      ' 行　·　距主游线中心约 ' +
       Math.round(info.offset) +
       ' 米'
     root.querySelector('#locate').onclick = () => inspect(info)
@@ -146,22 +218,25 @@ export function inspectPoints(root, route, inspect) {
   updateLine()
 }
 
-// Label the simulation parameters in world space. Endpoints follow the
-// circle edges during rotation; the length is never inferred from pixels.
-export function studyRuler(sceneParams) {
-  const { islandRadius, ditchWidth, islandLevel } = sceneParams
+// Project real OSM double-contour dimension lines directly onto Monkey Hill overhead view.
+export function studyRuler(info) {
+  const { wallLen, rockLen, rockWid, moatMin, moatMax, axisRad, wall } = info
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   overlay.id = 'study-ruler'
-  overlay.setAttribute('aria-label', '猴山假设尺寸')
-  overlay.innerHTML = [0, 1]
+  overlay.setAttribute('aria-label', '猴山实测双轮廓尺寸')
+  overlay.innerHTML = [0, 1, 2]
     .map(
       () =>
-        '<g><path stroke="#fff9e8" fill="none" stroke-width="2"/><rect fill="#123f38" rx="7" width="114" height="28"/><text text-anchor="middle" fill="white" font-size="13"/></g>',
+        '<g><path stroke="#fff9e8" fill="none" stroke-width="2.2"/><rect fill="#123f38e8" rx="7" width="154" height="28"/><text text-anchor="middle" fill="white" font-size="12.5"/></g>',
     )
     .join('')
   document.body.prepend(overlay)
   let shown = false
-  return (camera, centre, visible) => {
+  const ux = Math.cos(axisRad),
+    uz = Math.sin(axisRad)
+  const vx = -uz,
+    vz = ux
+  return (camera, centre, deckY, visible) => {
     if (!visible) {
       if (shown) overlay.style.display = 'none'
       shown = false
@@ -169,51 +244,57 @@ export function studyRuler(sceneParams) {
     }
     overlay.style.display = 'block'
     shown = true
-    const point = (x, z) => {
+    const project = (x, y, z) => {
       const p = camera.position
         .clone()
-        .set(centre[0] + x, islandLevel, centre[1] + z)
+        .set(centre[0] + x, deckY + y, centre[1] + z)
         .project(camera)
       return [((1 + p.x) * innerWidth) / 2, ((1 - p.y) * innerHeight) / 2]
     }
-    function mark(i, [x, y], [u, v], text) {
+    function mark(i, [x, y], [u, v], text, dyLabel = 0) {
       const [path, box, label] = overlay.children[i].children
       path.setAttribute(
         'd',
-        'M' +
-          x +
-          ' ' +
-          y +
-          'L' +
-          u +
-          ' ' +
-          v +
-          ' M' +
-          x +
-          ' ' +
-          (y - 6) +
-          'v12 M' +
-          u +
-          ' ' +
-          (v - 6) +
-          'v12',
+        `M${x} ${y} L${u} ${v} M${x} ${y - 6}v12 M${u} ${v - 6}v12`,
       )
-      const mx = Math.max(58, Math.min(innerWidth - 58, (x + u) / 2)),
-        my = (y + v) / 2 - (i ? 30 : 0)
-      box.setAttribute('x', mx - 57)
+      const mx = Math.max(82, Math.min(innerWidth - 82, (x + u) / 2))
+      const my = Math.max(24, Math.min(innerHeight - 90, (y + v) / 2 + dyLabel))
+      box.setAttribute('x', mx - 77)
       box.setAttribute('y', my - 14)
       label.setAttribute('x', mx)
-      label.setAttribute('y', my + 5)
+      label.setAttribute('y', my + 4.5)
       label.textContent = text
     }
+    // 1. Major axis of outer retaining wall (44.8 m)
+    const halfL = wallLen * 0.5
+    const offV = 14.5
     mark(
       0,
-      point(-islandRadius, 0),
-      point(islandRadius, 0),
-      '假设岛径 ' + 2 * islandRadius + ' 米',
+      project(-halfL * ux - offV * vx, 0.2, -halfL * uz - offV * vz),
+      project(halfL * ux - offV * vx, 0.2, halfL * uz - offV * vz),
+      `挡墙长约 ${wallLen} 米`,
+      -18,
     )
-    const r = islandRadius / Math.sqrt(2),
-      R = (islandRadius + ditchWidth) / Math.sqrt(2)
-    mark(1, point(r, -r), point(R, -R), '假设沟宽 ' + ditchWidth + ' 米')
+    // 2. Inner karst rock island footprint (37.6 x 17.9 m)
+    const halfRL = rockLen * 0.45
+    mark(
+      1,
+      project(-halfRL * ux, 2.2, -halfRL * uz),
+      project(halfRL * ux, 2.2, halfRL * uz),
+      `岩体约 ${rockLen}×${rockWid} 米`,
+      0,
+    )
+    // 3. Moat width (3.2 - 3.8 m) across SE wall segment
+    const rim = wall[10] || [centre[0] + 15, centre[1] + 10]
+    const rx = rim[0] - centre[0],
+      rz = rim[1] - centre[1]
+    const len = Math.hypot(rx, rz) || 1
+    mark(
+      2,
+      project(rx, 0.1, rz),
+      project(rx - (rx / len) * 3.6, 0.1, rz - (rz / len) * 3.6),
+      `隔离沟 ${moatMin}–${moatMax} 米`,
+      22,
+    )
   }
 }

@@ -4,13 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <link rel="icon" href="data:," />
-    <title>圆通山 · 春日漫游</title>
+    <title>圆通山 · 昆明动物园 1:1 漫游</title>
     <link rel="stylesheet" href="/style.css" />
   </head>
   <body>
     <canvas id="view" aria-label="三维园区，方向键移动与环视"></canvas>
     <header>
-      <b>昆明动物园　 /　 春日漫游</b>
+      <b>昆明动物园　 /　 1:1 实测地理漫游</b>
       <h1>圆通山</h1>
     </header>
     <aside>
@@ -25,10 +25,10 @@
     <main>
       <section>
         <small id="kind"></small>
-        <h2 id="name">圆通花潮</h2>
+        <h2 id="name">东门（正门）</h2>
         <div id="track"><i></i></div>
       </section>
-      <button id="vantage" hidden>俯瞰岛体</button>
+      <button id="vantage" hidden>俯瞰猴山</button>
       <button id="back" hidden>返回导览</button>
       <nav>
         <button id="prev" aria-label="上一站">‹</button
@@ -36,16 +36,17 @@
         ><button id="next" aria-label="下一站">›</button>
       </nav>
       <button id="ride" hidden>乘坐摩天轮</button>
+      <button id="swing" hidden>乘坐飓风飞椅</button>
       <button id="speed" hidden>加速</button>
       <p id="help">上下拖动或滚轮前行　·　左右拖动环顾</p>
     </main>
     <dialog id="map">
       <button id="close" aria-label="关闭">×</button>
-      <b>圆通山　 /　 春日漫游</b>
-      <h2>园区点位与距离</h2>
+      <b>圆通山　 /　 昆明动物园</b>
+      <h2>园区 1:1 地图与距离</h2>
       <div id="chart"></div>
       <p class="key">
-        绿点为 2022 年记录，赭色为推定位置，蓝点为镜头。<br />虚线为模拟游线，园界及真实道路未核实。
+        底图基于 OpenStreetMap（103 条步道与园界）及 Terrarium 地形（海拔 1896–1930 m）。<br />绿点为 2022 年校正点位（GCJ-02→WGS-84），虚线为主游线，蓝点为镜头。
       </p>
       <details id="measure">
         <summary>测距与定位 · 45 处历史记录</summary>
@@ -55,10 +56,10 @@
         <output aria-live="polite"></output>
         <p id="row"></p>
         <button id="locate">在步道上查看终点方向</button>
-        <p>也可依次点地图上的两个绿点测距。点位标记不代表设施已建模。</p>
+        <p>也可依次点地图上的两个绿点测距。数据来源 © OpenStreetMap contributors。</p>
       </details>
       <div id="list"></div>
-      <p>猴山未定位，独立查看。距离为平面直线估算。</p>
+      <p>猴山已按实测双轮廓放回园内（挡墙 44.8×24.9 m / 岩体 37.6×17.9 m）。</p>
     </dialog>
     <div id="loading">正在进入圆通山…　<a href="./classic.html">轻量版</a></div>
     <script type="module" src="/main.js"></script>

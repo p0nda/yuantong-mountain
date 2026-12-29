@@ -1,122 +1,156 @@
-import { anchor, secondary, local } from './landmarks.js'
-export { origin } from './landmarks.js'
-// x,z are the observer on the proposed walk. look is a separate, fixed site.
-// Anchor offsets are measured in metres (east and south), not display pixels.
-function site(id, name, category, row, dx, dz, via) {
-  const look = anchor(row)
-  return {
-    id,
-    name,
-    category,
-    row,
-    look,
-    x: look[0] + dx,
-    z: look[1] + dz,
-    via,
-    reference: true,
+import { DEM, BASE_ELEVATION } from './dem-data.js'
+import {
+  ORIGIN,
+  TOUR_ROUTE,
+  STOPS,
+  MONKEY_HILL,
+  WATER,
+  MONUMENTS,
+  RIDES,
+  ENCLOSURES,
+} from './park-data.js'
+
+export const origin = ORIGIN
+export { BASE_ELEVATION }
+
+// Shared 2D polygon helpers used by terrain pads, monkey hill, wildlife, and QA checks.
+export function pip(x, z, poly) {
+  let inside = false
+  for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+    const [xi, zi] = poly[i],
+      [xj, zj] = poly[j]
+    if (
+      zi > z !== zj > z &&
+      x < ((xj - xi) * (z - zi)) / (zj - zi + 1e-12) + xi
+    )
+      inside = !inside
   }
+  return inside
 }
-const north = secondary(102.7089987, 25.0581873)
-const arch = secondary(102.7091894, 25.0559188)
-export const walkStops = [
-  site('sakura', '圆通花潮', '赏花', 376, -18, -2, [[13, -115]]),
-  {
-    id: 'crabapple',
-    name: '海棠林',
-    category: '赏花',
-    x: 43,
-    z: -107,
-    look: [67, -103],
-    via: [
-      [90, -121],
-      [145, -95],
-      [193, -51],
-      [225, -16],
-      [246, 48],
-      [265, 117],
-    ],
-  },
-  {
-    id: 'east',
-    name: '东门一带',
-    category: '入口',
-    x: 249,
-    z: 175,
-    look: local(102.714218, 25.050682),
-    via: [
-      [218, 138],
-      [192, 97],
-      [142, 57],
-      [108, 23],
-      [52, -12],
-      [2, -26],
-    ],
-  },
-  site('memorial', '抗战纪念碑', '纪念地', 380, 7, 15, [[-54, -34]]),
-  {
-    id: 'hill',
-    name: '圆通山石牌坊',
-    category: '文物',
-    x: arch[0] + 21,
-    z: arch[1] + 2,
-    look: arch,
-    via: [
-      arch,
-      [-138, -34],
-      [-182, -72],
-      [-238, -100],
-      [-278, -110],
-      [-319, -118],
-      [-352, -103],
-    ],
-  },
-  site('wheel', '高空观览车', '模拟乘坐', 751, -25, 12, [
-    [-395, -70],
-    [-465, -62],
-    [-540, -82],
-    [-566, -114],
-    [-525, -169],
-  ]),
-  site('elephant', '大象馆', '动物', 718, -3, 15, [
-    [-447, -217],
-    [-423, -254],
-    [-387, -291],
-    [-348, -335],
-    [-261, -332],
-    [-169, -307],
-  ]),
-  {
-    id: 'gate',
-    name: '北门候选点',
-    category: '待核入口',
-    x: north[0] - 22,
-    z: north[1] - 7,
-    look: north,
-    via: [north, [-94, -237]],
-  },
-  site('rhino', '犀牛馆', '动物', 369, 7, 0, [
-    [-73, -148],
-    [-52, -123],
-  ]),
-]
-export const circuit = walkStops.flatMap((s) => [[s.x, s.z], ...s.via])
-// Separate coordinate space for the study. Never used for geolocation or routing.
-export const study = {
-  id: 'monkey',
-  name: '猴山 · 比例研究',
-  category: '位置与尺寸待核',
-  isolated: true,
-  x: 430,
-  z: 339,
-  look: [430, 310],
+
+export function polyEdgeDist(x, z, poly) {
+  let min = Infinity
+  for (let i = 0; i < poly.length; i++) {
+    const [ax, az] = poly[i]
+    const [bx, bz] = poly[(i + 1) % poly.length]
+    const dx = bx - ax,
+      dz = bz - az
+    const t = Math.max(
+      0,
+      Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-12)),
+    )
+    const d = Math.hypot(x - ax - t * dx, z - az - t * dz)
+    if (d < min) min = d
+  }
+  return min
 }
-export const stops = [...walkStops, study]
+
+// Negative inside polygon, positive outside polygon.
+export function signedPolyDist(x, z, poly) {
+  const d = polyEdgeDist(x, z, poly)
+  return pip(x, z, poly) ? -d : d
+}
+
+// Bilinear sampling from real AWS Terrarium z=15 DEM (relative to BASE_ELEVATION = 1888 m).
+export function rawDemHeight(x, z) {
+  const fx = Math.max(0, Math.min(DEM.nx - 1.001, (x - DEM.x0) / DEM.step))
+  const fz = Math.max(0, Math.min(DEM.nz - 1.001, (z - DEM.z0) / DEM.step))
+  const i = Math.floor(fx),
+    j = Math.floor(fz)
+  const tx = fx - i,
+    tz = fz - j
+  const at = (a, b) => DEM.data[b * DEM.nx + a] * 0.1
+  const v =
+    (at(i, j) * (1 - tx) + at(i + 1, j) * tx) * (1 - tz) +
+    (at(i, j + 1) * (1 - tx) + at(i + 1, j + 1) * tx) * tz
+  // Keep distant off-park edges from dropping abruptly into urban valleys below 1892 m.
+  return Math.max(4, v)
+}
+
+function meanEdgeHeight(poly) {
+  let sum = 0
+  for (const [x, z] of poly) sum += rawDemHeight(x, z)
+  return sum / poly.length
+}
+
+function smooth01(edge0, edge1, x) {
+  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)))
+  return t * t * (3 - 2 * t)
+}
+
+// Level architectural/water pads derived directly from real rim elevations.
+export const LEVELS = {
+  monkeyDeck: meanEdgeHeight(MONKEY_HILL.wall),
+  pondWater: Math.min(...WATER.pond.pts.map(([x, z]) => rawDemHeight(x, z))) - 0.15,
+  ferris: rawDemHeight(...RIDES.ferris.pos),
+  swing: rawDemHeight(...RIDES.swing.pos),
+  tomb: rawDemHeight(...MONUMENTS.tomb.center),
+  dianxi: rawDemHeight(...MONUMENTS.dianxi.center),
+  elephantPad: meanEdgeHeight(ENCLOSURES.elephant_main.pts),
+  rhinoPad: meanEdgeHeight(ENCLOSURES.rhino.pts),
+  giraffePad: meanEdgeHeight(ENCLOSURES.giraffe.pts),
+}
+
 export function height(x, z) {
-  if (x > 350 && z > 230) return 0
-  // No surveyed DEM. This is a visual slope only.
-  return (
-    3 +
-    20 * Math.exp(-((x + 145) ** 2 / 184000 + (z + 114) ** 2 / 53000)) +
-    1.1 * Math.sin(x * 0.028) * Math.cos(z * 0.034)
+  let h = rawDemHeight(x, z)
+
+  // Monkey Hill outer promenade rim stays flat for clean retaining wall & moat drop.
+  const md = signedPolyDist(x, z, MONKEY_HILL.wall)
+  if (md < 9.5) {
+    const w = 1 - smooth01(3.8, 9.5, md)
+    h = h * (1 - w) + LEVELS.monkeyDeck * w
+  }
+
+  // Waterfowl Pond basin sits smoothly below pondWater surface.
+  const pd = signedPolyDist(x, z, WATER.pond.pts)
+  if (pd < 6) {
+    if (pd < 0) {
+      const depth = 0.25 + 1.15 * smooth01(0, 5.5, -pd)
+      h = LEVELS.pondWater - depth
+    } else {
+      const w = 1 - smooth01(0.8, 6, pd)
+      h = h * (1 - w) + (LEVELS.pondWater + 0.42) * w
+    }
+  }
+
+  // Flat ride pads for 42m Ferris Wheel & Swing Carousel.
+  const fd = Math.hypot(x - RIDES.ferris.pos[0], z - RIDES.ferris.pos[1])
+  if (fd < 18) {
+    const w = 1 - smooth01(10.5, 18, fd)
+    h = h * (1 - w) + LEVELS.ferris * w
+  }
+  const sd = Math.hypot(x - RIDES.swing.pos[0], z - RIDES.swing.pos[1])
+  if (sd < 14) {
+    const w = 1 - smooth01(8, 14, sd)
+    h = h * (1 - w) + LEVELS.swing * w
+  }
+
+  // Level terraces for Tang Jiyao Tomb & Dianxi War Memorial.
+  const td = Math.hypot(
+    x - MONUMENTS.tomb.center[0],
+    z - MONUMENTS.tomb.center[1],
   )
+  if (td < 19) {
+    const w = 1 - smooth01(12.5, 19, td)
+    h = h * (1 - w) + LEVELS.tomb * w
+  }
+  const dd = Math.hypot(
+    x - MONUMENTS.dianxi.center[0],
+    z - MONUMENTS.dianxi.center[1],
+  )
+  if (dd < 14) {
+    const w = 1 - smooth01(7.5, 14, dd)
+    h = h * (1 - w) + LEVELS.dianxi * w
+  }
+
+  return h
 }
+
+export function rawElevation(x, z) {
+  return BASE_ELEVATION + height(x, z)
+}
+
+export const circuit = TOUR_ROUTE
+export const walkStops = STOPS
+export const stops = STOPS
+export const study = STOPS.find((s) => s.isMonkey)

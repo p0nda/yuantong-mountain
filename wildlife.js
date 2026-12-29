@@ -3,7 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { sculpt } from './wildlife-sculpt.js'
 import * as T from 'three'
 import { grain, hide } from './materials.js'
-import { height, circuit } from './park.js'
+import { height, circuit, pip } from './park.js'
+import { ENCLOSURES } from './park-data.js'
 const V = T.Vector3
 const sphere = new T.SphereGeometry(1, 14, 10)
 function put(parent, geometry, material, x, y, z) {
@@ -468,222 +469,447 @@ function outcrop(parent, mat, x, y, z, width, h, depth, seed) {
   return put(parent, geo, mat, x, y, z)
 }
 
-export function habitat(scene, s, add, beam) {
-  if (s.id === 'monkey')return monkeyStudy(scene,s,macaque)
-  const [x,z]=s.look,
-    rhino = s.id === 'rhino'
-  const r = rhino ? 4.05 : 8
-  const radius = boundary(s, r)
-  const direction = Math.atan2(s.x - x, s.z - z)
-  const point = (a, h, k = 1) => {
-    const R = radius(a) * k
-    const X = x + Math.sin(a) * R,
-      Z = z + Math.cos(a) * R
-    return new V(X, height(X, Z) + h, Z)
+function giraffeHide() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 256
+  const ctx = c.getContext('2d')
+  ctx.fillStyle = '#d9ad65'
+  ctx.fillRect(0, 0, 256, 256)
+  ctx.fillStyle = '#8b532b'
+  let s = 421
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  for (let i = 0; i < 65; i++) {
+    ctx.beginPath()
+    ctx.ellipse(
+      r() * 256,
+      r() * 256,
+      9 + r() * 14,
+      7 + r() * 11,
+      r() * Math.PI,
+      0,
+      Math.PI * 2,
+    )
+    ctx.fill()
   }
-  const exhibits = group(scene, 0, 0, 0)
+  const tex = new T.CanvasTexture(c)
+  tex.colorSpace = T.SRGBColorSpace
+  tex.wrapS = tex.wrapT = T.RepeatWrapping
+  return tex
+}
+
+function giraffe(g, mat) {
+  const body = group(g, 0, 0, 0)
+  // Long slender legs
+  for (const sx of [-0.32, 0.32])
+    for (const sz of [-0.68, 0.68]) {
+      const leg = put(
+        body,
+        new T.CylinderGeometry(0.08, 0.06, 1.85, 8),
+        mat,
+        sx,
+        0.92,
+        sz,
+      )
+      leg.castShadow = true
+      ell(body, hoof, sx, 0.05, sz + 0.02, 0.09, 0.06, 0.11)
+    }
+  // Sloped torso (higher at shoulders)
+  const torso = ell(body, mat, 0, 1.92, 0.02, 0.48, 0.56, 0.98)
+  torso.rotation.x = -0.22
+  // Tail
+  tube(
+    body,
+    mat,
+    [
+      [0, 1.95, -0.9],
+      [0, 1.4, -1.02],
+      [0.04, 0.95, -1.05],
+    ],
+    0.03,
+  )
+  // Animated long neck & head
+  const neckPivot = group(body, 0, 2.25, 0.65)
+  const neck = loft(neckPivot, mat, [
+    [0, 0, 0.25, 0.28],
+    [0.85, 0.0, 0.19, 0.22],
+    [1.75, 0.0, 0.15, 0.17],
+    [2.35, 0.0, 0.13, 0.14],
+  ])
+  neck.rotation.x = -Math.PI * 0.5 + 0.3
+  const head = group(neckPivot, 0, 2.25, 0.68)
+  ell(head, mat, 0, 0.05, 0.16, 0.15, 0.16, 0.34)
+  for (const s of [-1, 1]) {
+    ell(head, hoof, s * 0.07, 0.28, -0.02, 0.035, 0.14, 0.035) // ossicones
+    ell(head, mat, s * 0.2, 0.12, -0.08, 0.14, 0.06, 0.07, s * 0.4) // ears
+    ell(head, eye, s * 0.13, 0.09, 0.18, 0.025, 0.025, 0.025)
+  }
+  return (t) => {
+    neckPivot.rotation.x = 0.06 + 0.1 * Math.sin(t * 0.55)
+    head.rotation.y = 0.22 * Math.sin(t * 0.8)
+  }
+}
+
+function bigCat(g, color, isTiger = false) {
+  const fur = solid(color)
+  const body = group(g, 0, 0, 0)
+  for (const sx of [-0.28, 0.28])
+    for (const sz of [-0.58, 0.52]) {
+      put(body, new T.CylinderGeometry(0.11, 0.085, 0.72, 8), fur, sx, 0.36, sz)
+      ell(body, fur, sx, 0.06, sz + 0.05, 0.1, 0.06, 0.13)
+    }
+  ell(body, fur, 0, 0.76, -0.03, 0.36, 0.34, 0.88)
+  if (!isTiger) {
+    // Lion mane
+    ell(body, solid(0x6e4a27), 0, 0.92, 0.78, 0.4, 0.42, 0.36)
+  }
+  const head = group(body, 0, 0.92, 0.92)
+  ell(head, fur, 0, 0, 0.08, 0.24, 0.21, 0.27)
+  ell(head, fur, 0, -0.05, 0.29, 0.14, 0.11, 0.14)
+  for (const s of [-1, 1]) {
+    ell(head, fur, s * 0.17, 0.19, -0.02, 0.06, 0.07, 0.04)
+    ell(head, eye, s * 0.11, 0.05, 0.24, 0.025, 0.025, 0.02)
+  }
+  tube(
+    body,
+    fur,
+    [
+      [0, 0.8, -0.82],
+      [0.12, 0.65, -1.25],
+      [0.24, 0.5, -1.52],
+    ],
+    0.045,
+  )
+  return (t) => {
+    head.rotation.y = 0.25 * Math.sin(t * 0.7)
+    body.position.y = 0.015 * Math.sin(t * 1.4)
+  }
+}
+
+function polyCenter(pts) {
+  return [
+    pts.reduce((s, p) => s + p[0], 0) / pts.length,
+    pts.reduce((s, p) => s + p[1], 0) / pts.length,
+  ]
+}
+
+// Build terrain-conforming clipped grid draped over DEM height() so grass never
+// pokes through large sloped yards (e.g. Elephant Main 70.6 x 61.9 m).
+function buildPolyFloor(parent, pts, mat, yOffset = 0.08, repeat = 10) {
+  let minX = Infinity,
+    maxX = -Infinity,
+    minZ = Infinity,
+    maxZ = -Infinity
+  for (const [x, z] of pts) {
+    if (x < minX) minX = x
+    if (x > maxX) maxX = x
+    if (z < minZ) minZ = z
+    if (z > maxZ) maxZ = z
+  }
+  const step = 3.0
+  const nx = Math.max(2, Math.ceil((maxX - minX) / step))
+  const nz = Math.max(2, Math.ceil((maxZ - minZ) / step))
+  const pos = [],
+    uv = [],
+    idx = []
+  const dx = (maxX - minX) / nx,
+    dz = (maxZ - minZ) / nz
+  for (let j = 0; j <= nz; j++) {
+    const z = minZ + j * dz
+    for (let i = 0; i <= nx; i++) {
+      const x = minX + i * dx
+      pos.push(x, height(x, z) + yOffset, z)
+      uv.push(x / repeat, z / repeat)
+    }
+  }
+  const row = nx + 1
+  for (let j = 0; j < nz; j++) {
+    const z0 = minZ + j * dz,
+      z1 = z0 + dz,
+      cz = z0 + dz * 0.5
+    for (let i = 0; i < nx; i++) {
+      const x0 = minX + i * dx,
+        x1 = x0 + dx,
+        cx = x0 + dx * 0.5
+      if (
+        !pip(cx, cz, pts) ||
+        !(pip(x0, z0, pts) || pip(x1, z0, pts) || pip(x0, z1, pts) || pip(x1, z1, pts)) ||
+        !(pip(x0, z0, pts) && pip(x1, z0, pts) && pip(x0, z1, pts) && pip(x1, z1, pts))
+      )
+        continue
+      const a = j * row + i,
+        b = a + 1,
+        c = a + row,
+        d = c + 1
+      idx.push(a, c, b, b, c, d)
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  geo.setIndex(idx)
+  geo.computeVertexNormals()
+  mat.polygonOffset = true
+  mat.polygonOffsetFactor = -1
+  return put(parent, geo, mat, 0, 0, 0)
+}
+
+// Build realistic fence / retaining curb following exact OSM polygon vertices.
+function buildPolyFence(parent, pts, { curbMat, railMat, curbH = 0.55, fenceH = 1.25, rails = 2, spacing = 3.2 }) {
+  const curbParts = []
+  const railParts = []
+  const postGeo = new T.CylinderGeometry(0.08, 0.1, fenceH + 0.16, 8)
+  const up = new V(0, 1, 0)
+  for (let i = 0; i < pts.length; i++) {
+    const [ax, az] = pts[i],
+      [bx, bz] = pts[(i + 1) % pts.length]
+    const len = Math.hypot(bx - ax, bz - az)
+    if (len < 0.2) continue
+    const steps = Math.max(1, Math.round(len / spacing))
+    for (let k = 0; k < steps; k++) {
+      const t0 = k / steps,
+        t1 = (k + 1) / steps
+      const x0 = ax + (bx - ax) * t0,
+        z0 = az + (bz - az) * t0
+      const x1 = ax + (bx - ax) * t1,
+        z1 = az + (bz - az) * t1
+      const y0 = height(x0, z0),
+        y1 = height(x1, z1)
+      const segLen = Math.hypot(x1 - x0, z1 - z0)
+      // Low stone curb segment
+      const curb = new T.BoxGeometry(segLen + 0.12, curbH + 0.5, 0.28)
+      curb.rotateY(-Math.atan2(z1 - z0, x1 - x0))
+      curb.translate((x0 + x1) * 0.5, (y0 + y1) * 0.5 + curbH * 0.5 - 0.22, (z0 + z1) * 0.5)
+      curbParts.push(curb)
+      // Fence post
+      const pg = postGeo.clone()
+      pg.translate(x0, y0 + fenceH * 0.5, z0)
+      railParts.push(pg)
+      // Horizontal rails
+      for (let r = 0; r < rails; r++) {
+        const rh = fenceH - r * 0.34
+        const A = new V(x0, y0 + rh, z0),
+          B = new V(x1, y1 + rh, z1)
+        const dir = B.clone().sub(A)
+        const rg = new T.CylinderGeometry(0.055, 0.055, dir.length() + 0.04, 7)
+        const q = new T.Quaternion().setFromUnitVectors(up, dir.normalize())
+        rg.applyQuaternion(q)
+        const mid = A.clone().lerp(B, 0.5)
+        rg.translate(mid.x, mid.y, mid.z)
+        railParts.push(rg)
+      }
+    }
+  }
+  if (curbParts.length) {
+    put(parent, mergeGeometries(curbParts), curbMat, 0, 0, 0)
+    curbParts.forEach((g) => g.dispose())
+  }
+  if (railParts.length) {
+    put(parent, mergeGeometries(railParts), railMat, 0, 0, 0)
+    railParts.forEach((g) => g.dispose())
+  }
+}
+
+export function buildAllHabitats(scene) {
+  const animations = []
+  // 1. Monkey Hill (exact OSM double contours way/1137593421 & way/1254790749)
+  animations.push(monkeyStudy(scene, null, macaque))
+
   const sand = grain('sand')
   sand.repeat.set(3, 3)
-  const stone = new T.MeshStandardMaterial({
-    color: 0xb7b8b5,
+  const wood = grain('bark')
+  const sandMat = new T.MeshStandardMaterial({
     map: sand,
     bumpMap: sand,
-    bumpScale: 0.083,
-    vertexColors: true,
+    bumpScale: 0.04,
+    color: 0xcab092,
+    roughness: 0.94,
   })
-  const count = rhino ? 18 : 28
-  const wood = grain('bark')
-  const log = new T.MeshStandardMaterial({
-    color: 0xd8bf9e,
+  const soilMat = new T.MeshStandardMaterial({
+    map: sand,
+    color: 0xa28c72,
+    roughness: 0.96,
+  })
+  const stoneCurb = new T.MeshStandardMaterial({
+    map: sand,
+    color: 0xa59a8e,
+    roughness: 0.92,
+  })
+  const logMat = new T.MeshStandardMaterial({
+    color: 0xcbb08e,
     map: wood,
     bumpMap: wood,
     bumpScale: 0.036,
+    roughness: 0.9,
   })
-  const baseStone = new T.MeshStandardMaterial({
+  const steelMat = new T.MeshStandardMaterial({
+    color: 0x323f3c,
+    metalness: 0.45,
+    roughness: 0.55,
+  })
+  const boulderMat = new T.MeshStandardMaterial({
+    color: 0xb1b0a8,
     map: sand,
     bumpMap: sand,
-    bumpScale: 0.059,
-    color: 0xaf9482,
+    bumpScale: 0.075,
+    vertexColors: true,
+    roughness: 0.94,
   })
-  const borderHeight = (a) =>
-    0.575 +
-    0.955 * T.MathUtils.smoothstep(-Math.cos(a - direction), -0.22, 0.61)
-  for (let i = 0; i < count; i++) {
-    const a = (2 * Math.PI * i) / count,
-      b = (2 * Math.PI * (i + 1)) / count
-    const top = borderHeight(a),
-      next = borderHeight(b)
-    // Continuous low retaining lip and a higher wall behind resting animals.
-    const A = point(a, 0),
-      B = point(b, 0),
-      center = A.clone().lerp(B, 0.5)
-    const depth = (top + next) * 0.217
-    const wall = put(
-      exhibits,
-      new T.BoxGeometry(
-        Math.hypot(A.x - B.x, A.z - B.z) + 0.061,
-        depth + 0.12,
-        0.223,
-      ),
-      baseStone,
-      ...center,
-    )
-    const wp = wall.geometry.attributes.position
-    for (let j = 0; j < wp.count; j++) {
-      const sign = Math.sign(wp.getX(j))
-      const shoulder = wp.getY(j) > 0 ? (next - top) * 0.217 : 0
-      wp.setY(j, wp.getY(j) + sign * ((B.y - A.y) * 0.5 + shoulder))
-    }
-    wall.geometry.computeVertexNormals()
-    wall.rotation.y = -Math.atan2(B.z - A.z, B.x - A.x)
-    wall.position.y += depth * 0.5 - 0.086
-    const post = put(
-      exhibits,
-      new T.CylinderGeometry(0.087, 0.117, top + 0.175, 12),
-      log,
-      ...point(a, top * 0.5),
-    )
-    post.rotation.z = Math.cos(i * 13) * 0.024
-    for (const offset of [0, -0.23]) {
-      const C = point(a, top + offset),
-        D = point(b, next + offset)
-      const rail = put(
-        exhibits,
-        new T.CylinderGeometry(0.064, 0.068, C.distanceTo(D) + 0.034, 10),
-        log,
-        ...C.clone().lerp(D, 0.5),
-      )
-      rail.quaternion.setFromUnitVectors(new V(0, 1, 0), D.sub(C).normalize())
-    }
-    if (Math.cos(a - direction) < -0.2) {
-      const back = point(a, 0.15, 1.174)
-      outcrop(
-        exhibits,
-        stone,
-        ...back,
-        1.34,
-        0.83 + 0.421 * Math.cos(5 * i),
-        1.179,
-        i,
-      )
-    }
-  }
-  // Batch static fences per material so inactive habitats do not add hundreds
-  // of draw calls. Meshes in each batch share UVs and local geometry layout.
-  for (const material of [log, baseStone, stone]) {
-    const parts = exhibits.children.filter((m) => m.material === material)
-    for (const m of parts) {
-      m.updateMatrix()
-      m.geometry.applyMatrix4(m.matrix)
-      exhibits.remove(m)
-    }
-    put(
-      exhibits,
-      mergeGeometries(parts.map((m) => m.geometry)),
-      material,
-      0,
-      0,
-      0,
-    )
-    for (const m of parts) m.geometry.dispose()
-  }
-  const poses = (rhino ? [0] : [-1, 0, 1]).map((j) => {
-    const dx = j * 4.03
-    const dz = rhino ? 0 : j === 0 ? -3.65 : 1
-    return { dx, dz, j }
+
+  // 2. Elephant House Main (way/1137593406, 3,237 m2) & West Yard (way/1137593405, 470 m2)
+  const eleGroup = group(scene, 0, 0, 0)
+  const eleSkin = solid(0xa8a39f)
+  eleSkin.map = eleSkin.bumpMap = hide(false)
+  eleSkin.bumpScale = 0.045
+  buildPolyFloor(eleGroup, ENCLOSURES.elephant_main.pts, sandMat, 0.06, 12)
+  buildPolyFence(eleGroup, ENCLOSURES.elephant_main.pts, {
+    curbMat: stoneCurb,
+    railMat: steelMat,
+    curbH: 0.72,
+    fenceH: 1.38,
+    rails: 3,
+    spacing: 3.4,
   })
-  const floor = new T.RingGeometry(0.0001, r, count * 4, 56).rotateX(
-    -Math.PI / 2,
+  // Shallow bathing water pool inside main elephant yard
+  const [ecX, ecZ] = polyCenter(ENCLOSURES.elephant_main.pts)
+  const pool = put(
+    eleGroup,
+    new T.CylinderGeometry(7.2, 7.6, 0.3, 20),
+    new T.MeshStandardMaterial({ color: 0x5c726b, roughness: 0.22, metalness: 0.1 }),
+    ecX - 10,
+    height(ecX - 10, ecZ + 5) + 0.02,
+    ecZ + 5,
   )
-  const p = floor.attributes.position
-  const lighting = []
-  for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i),
-      v = p.getZ(i)
-    const angle = Math.atan2(u, v)
-    const dist = Math.hypot(u, v) / r
-    // Match the fence segments exactly along the rim.
-    const delta = (2 * Math.PI) / count
-    const lower = Math.floor(angle / delta) * delta
-    const upper = lower + delta
-    const t = (angle - lower) / delta
-    const a =
-      dist *
-      T.MathUtils.lerp(
-        Math.sin(lower) * radius(lower),
-        Math.sin(upper) * radius(upper),
-        t,
-      )
-    const b =
-      dist *
-      T.MathUtils.lerp(
-        Math.cos(lower) * radius(lower),
-        Math.cos(upper) * radius(upper),
-        t,
-      )
-    let occlusion = 0
-    for (const { dx, dz, j } of poses) {
-      const k = rhino ? 1.44 : j === 1 ? 1.14 : 1.71
-      occlusion += Math.exp(-((a - dx) ** 2 + (b - dz) ** 2) / (k * k))
-    }
-    const noise =
-      0.42 * Math.sin(a * 1.38 + 2 * b) +
-      0.21 * Math.sin(5 * b + a) +
-      0.34 * Math.cos(6 * a - 2 * b)
-    const shadow = Math.max(
-      0.079,
-      0.88 - 1.47 * occlusion - 0.46 * dist ** 12 + 0.143 * noise,
-    )
-    lighting.push(shadow, shadow, shadow)
-    p.setXYZ(
-      i,
-      a,
-      height(x + a, z + b) +
-        0.084 +
-        0.035 * noise * (1 - Math.min(1, occlusion * 2)),
-      b,
-    )
-    floor.attributes.uv.setXY(i, a / 9, b / 9)
+  pool.castShadow = false
+  // Add rocks around back of yard
+  for (let i = 0; i < 6; i++) {
+    const rx = ecX - 14 + i * 5.2,
+      rz = ecZ + 17 + Math.sin(i) * 3
+    outcrop(eleGroup, boulderMat, rx, height(rx, rz), rz, 1.9, 1.2 + (i % 3) * 0.4, 1.5, i * 3.1)
   }
-  floor.setAttribute('color', new T.Float32BufferAttribute(lighting, 3))
-  floor.computeVertexNormals()
-  put(
-    exhibits,
-    floor,
-    new T.MeshStandardMaterial({
-      map: sand,
-      vertexColors: true,
-      bumpMap: sand,
-      bumpScale: 0.044,
-    }),
-    x,
-    0,
-    z,
-  )
-  const skin = solid(rhino ? 0xdec7ac : 0xa9a4a1)
-  skin.map = skin.bumpMap = hide(false)
-  skin.bumpScale = 0.045
-  const updates = []
-  for (const { dx, dz, j } of poses) {
-    const px = x + dx,
-      pz = z + dz,
-      base = height(px, pz) + 0.084
-    const g = group(exhibits, px, base - 0.026, pz)
-    g.rotation.y = Math.atan2(s.x - px, s.z - pz) + (rhino ? 0.477 : j * 0.389)
-      const normal = new V(
-        height(px - 0.5, pz) - height(px + 0.5, pz),
-        1,
-        height(px, pz - 0.5) - height(px, pz + 0.5),
-      ).normalize()
-      g.quaternion.premultiply(
-        new T.Quaternion().setFromUnitVectors(new V(0, 1, 0), normal),
-      )
-      if (!rhino && j === 1) g.scale.setScalar(0.638)
-    const animate = { rhino: restingRhino, elephant }[s.id](
-      g,
-      skin,
-    )
-    updates.push((t) => animate(t + 2 * j))
+  const elePoses = [
+    [ecX - 2, ecZ - 9.5, 0.2, 1.0],
+    [ecX + 5.8, ecZ - 7.8, -0.35, 0.96],
+    [ecX + 1.8, ecZ - 3.6, 0.5, 0.65], // calf
+  ]
+  for (const [x, z, yaw, sc] of elePoses) {
+    const g = group(eleGroup, x, height(x, z) + 0.04, z)
+    g.rotation.y = yaw + Math.PI // face north toward avenue viewer
+    g.scale.setScalar(sc)
+    const anim = elephant(g, eleSkin)
+    animations.push((t) => anim(t + x * 0.1))
   }
-  return (t) => updates.forEach((fn) => fn(t))
+  // Elephant west yard
+  buildPolyFloor(eleGroup, ENCLOSURES.elephant_west.pts, soilMat, 0.06, 10)
+  buildPolyFence(eleGroup, ENCLOSURES.elephant_west.pts, {
+    curbMat: stoneCurb,
+    railMat: steelMat,
+    curbH: 0.68,
+    fenceH: 1.32,
+    rails: 3,
+    spacing: 3.2,
+  })
+  const [ewX, ewZ] = polyCenter(ENCLOSURES.elephant_west.pts)
+  const eg = group(eleGroup, ewX, height(ewX, ewZ) + 0.04, ewZ)
+  eg.rotation.y = 0.6
+  const ewAnim = elephant(eg, eleSkin)
+  animations.push((t) => ewAnim(t + 2.4))
+
+  // 3. Rhino Enclosure (way/1205146733, 1,316 m2) — faux-log fence matching reference photo
+  const rhGroup = group(scene, 0, 0, 0)
+  const rhSkin = solid(0xdec7ac)
+  rhSkin.map = rhSkin.bumpMap = hide(false)
+  rhSkin.bumpScale = 0.045
+  buildPolyFloor(rhGroup, ENCLOSURES.rhino.pts, sandMat, 0.06, 9)
+  buildPolyFence(rhGroup, ENCLOSURES.rhino.pts, {
+    curbMat: stoneCurb,
+    railMat: logMat,
+    curbH: 0.56,
+    fenceH: 1.15,
+    rails: 2,
+    spacing: 2.8,
+  })
+  const [rcX, rcZ] = polyCenter(ENCLOSURES.rhino.pts)
+  // Framing boulders behind the rhinos
+  for (let i = 0; i < 4; i++) {
+    const rx = rcX - 10 + i * 6.5,
+      rz = rcZ - 11
+    outcrop(rhGroup, boulderMat, rx, height(rx, rz), rz, 1.8, 1.05 + (i % 2) * 0.4, 1.5, 11 + i)
+  }
+  // Resting rhino facing south toward visitor viewpoint (77.3, -49.5)
+  const r1 = group(rhGroup, rcX + 0.8, height(rcX + 0.8, rcZ + 6.5) + 0.04, rcZ + 6.5)
+  r1.rotation.y = 0.48
+  const rAnim1 = restingRhino(r1, rhSkin)
+  animations.push(rAnim1)
+  const r2 = group(rhGroup, rcX - 7.5, height(rcX - 7.5, rcZ + 1.5) + 0.04, rcZ + 1.5)
+  r2.rotation.y = 1.95
+  r2.scale.setScalar(0.92)
+  const rAnim2 = restingRhino(r2, rhSkin)
+  animations.push((t) => rAnim2(t + 3.1))
+
+  // 4. Giraffe Enclosure (way/1152830551, 1,307 m2)
+  const gfGroup = group(scene, 0, 0, 0)
+  const gfMat = new T.MeshStandardMaterial({
+    map: giraffeHide(),
+    roughness: 0.85,
+  })
+  buildPolyFloor(gfGroup, ENCLOSURES.giraffe.pts, soilMat, 0.06, 10)
+  buildPolyFence(gfGroup, ENCLOSURES.giraffe.pts, {
+    curbMat: stoneCurb,
+    railMat: logMat,
+    curbH: 0.65,
+    fenceH: 1.55,
+    rails: 3,
+    spacing: 3.4,
+  })
+  const [gcX, gcZ] = polyCenter(ENCLOSURES.giraffe.pts)
+  for (const [dx, dz, yaw, sc] of [
+    [-5.5, 2.0, 0.4, 1.0],
+    [2.8, -3.5, -1.2, 0.94],
+    [6.5, 4.5, 2.1, 0.72],
+  ]) {
+    const gg = group(gfGroup, gcX + dx, height(gcX + dx, gcZ + dz) + 0.05, gcZ + dz)
+    gg.rotation.y = yaw
+    gg.scale.setScalar(sc)
+    const ga = giraffe(gg, gfMat)
+    animations.push((t) => ga(t + dx))
+  }
+
+  // 5. Carnivore Enclosures (猛兽区: white tiger & African lion)
+  const caGroup = group(scene, 0, 0, 0)
+  ENCLOSURES.carnivore.forEach((enc, idx) => {
+    buildPolyFloor(caGroup, enc.pts, soilMat, 0.06, 9)
+    buildPolyFence(caGroup, enc.pts, {
+      curbMat: stoneCurb,
+      railMat: steelMat,
+      curbH: 0.9,
+      fenceH: 2.2,
+      rails: 4,
+      spacing: 3.0,
+    })
+    const [cx, cz] = polyCenter(enc.pts)
+    outcrop(caGroup, boulderMat, cx + 2, height(cx + 2, cz - 2), cz - 2, 2.6, 1.8, 2.1, idx * 7 + 3)
+    const cat = group(caGroup, cx - 2.5, height(cx - 2.5, cz + 3.5) + 0.05, cz + 3.5)
+    cat.rotation.y = 0.6 + idx * 0.9
+    const anim = bigCat(cat, idx % 2 === 0 ? 0xe7dfd2 : 0xc99c62, idx % 2 === 0)
+    animations.push((t) => anim(t + idx * 1.4))
+  })
+
+  // 6. Panda/Red Panda House yard (way/1152830484)
+  buildPolyFloor(scene, ENCLOSURES.panda.pts, soilMat, 0.06, 10)
+  buildPolyFence(scene, ENCLOSURES.panda.pts, {
+    curbMat: stoneCurb,
+    railMat: logMat,
+    curbH: 0.6,
+    fenceH: 1.25,
+    rails: 2,
+    spacing: 3.0,
+  })
+
+  return animations
 }
+
+export function habitat(scene, s) {
+  if (s.id === 'monkey') return monkeyStudy(scene, s, macaque)
+  return () => {}
+}
+

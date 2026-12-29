@@ -35,7 +35,7 @@ function convert({ elements }) {
         geometry: { type: 'Point', coordinates: [e.lon, e.lat] },
       })
     if (e.type === 'way' && e.geometry?.length > 1) line(e.geometry)
-    if (e.type === 'relation')
+    if (e.type === 'relation' && Array.isArray(e.members))
       for (const m of e.members)
         if (m.geometry?.length > 1) line(m.geometry, m.role)
   }
@@ -70,13 +70,27 @@ if (process.argv[2] === '--test') {
   let data
   if (file) data = JSON.parse(await readFile(file, 'utf8'))
   else {
-    const res = await fetch('https://overpass-api.de/api/interpreter', {
-      method: 'POST',
-      body: new URLSearchParams({ data: query }),
-      signal: AbortSignal.timeout(90000),
-    })
-    if (!res.ok) throw Error('Overpass HTTP ' + res.status)
-    data = await res.json()
+    const mirrors = [
+      'https://maps.mail.ru/osm/tools/overpass/api/interpreter',
+      'https://overpass-api.de/api/interpreter',
+    ]
+    let lastErr
+    for (const url of mirrors) {
+      try {
+        const res = await fetch(url, {
+          method: 'POST',
+          headers: { 'User-Agent': 'YuantongMountain3D/1.0' },
+          body: new URLSearchParams({ data: query }),
+          signal: AbortSignal.timeout(90000),
+        })
+        if (!res.ok) throw Error('Overpass HTTP ' + res.status + ' from ' + url)
+        data = await res.json()
+        break
+      } catch (err) {
+        lastErr = err
+      }
+    }
+    if (!data) throw lastErr || Error('All Overpass mirrors failed')
   }
   if (data.remark || !data.elements?.length)
     throw Error(data.remark || '查询无结果，未写入文件')

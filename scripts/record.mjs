@@ -1,60 +1,83 @@
-// Record deterministic camera paths through the same WebGL scene used by visitors.
-// Only the recording server installs the frame driver; it never ships to browsers.
+// Record deterministic 3D camera paths through the same WebGL scene used by visitors.
+// Only the recording server injects the frame driver; it never ships to production.
 import { chromium } from 'playwright-core'
+import { existsSync } from 'node:fs'
 import { createServer } from 'vite'
 import { mkdir, writeFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
+
+const chromePath =
+  process.env.CHROME ||
+  ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
+if (!chromePath) throw Error('No Chromium/Chrome executable found')
 
 const out = resolve(process.env.FRAMES || '/tmp/yt-film')
 const width = Number(process.env.WIDTH || 960)
 const fps = Number(process.env.FPS || 5)
 const shots = [
-  ['sakura', 4],
-  ['hill', 3],
-  ['elephant', 3],
-  ['wheel', 3],
-  ['rhino', 3],
+  ['east', 2.5],
   ['monkey', 5],
+  ['sakura', 4],
+  ['hill', 2.5],
+  ['wheel', 3.5],
+  ['tomb', 2.5],
+  ['elephant', 2.5],
+  ['rhino', 2.5],
 ]
+
 const inject = `
 window.drawSample=(id,part,duration)=>{
   const n=stops.findIndex(s=>s.id===id)
   if(index!==n||part===0) jump(n)
   let s=stops[index],t=part*duration
   time=t+2
-  angle=t*.14
+  angle=id==='wheel'?(1.45+part*.65):t*.14
+  swingAngle=t*1.1
   const p=new V(s.x,0,s.z)
   const target=new V(s.look[0],0,s.look[1])
   if(id==='sakura'){
-    distance=s.m+part*3.7
+    distance=s.m+part*5.2
     p.copy(route.getPointAt(distance/length))
-    target.copy(route.getPointAt((distance+11)/length))
-    target.y=height(target.x,target.z)+2.47
+    target.copy(route.getPointAt((distance+14)/length))
+    target.y=height(target.x,target.z)+2.45
+    p.y=height(p.x,p.z)+1.75
   }else if(id==='monkey'){
-    const a=.35-part*.59
-    p.set(target.x+Math.sin(a)*28,14-10*part,target.z+Math.cos(a)*28)
-    target.y=1.8
+    const [mx,mz]=MONKEY_INFO.center
+    const deck=LEVELS.monkeyDeck
+    const a=.45-part*.85
+    const r=36-part*10
+    p.set(mx+Math.sin(a)*r,deck+42-part*35,mz+Math.cos(a)*r)
+    target.set(mx,deck+1.1,mz)
+  }else if(id==='wheel'){
+    // Panoramic climb from the 42 m Ferris Wheel gondola
+    const car=spinWheel(angle)
+    p.copy(car)
+    target.copy(p).add(new V(18,-Math.min(10,(p.y-LEVELS.ferris)*.26),-8+part*6))
   }else{
     const vector=p.clone().sub(target)
-    const turn=(part-.5)*(id==='rhino'?.42:.22)
+    const turn=(part-.5)*(id==='rhino'?.36:.2)
     vector.applyAxisAngle(new V(0,1,0),turn)
-    p.copy(target).addScaledVector(vector,1.06-part*(id==='hill'?.23:.08))
-    target.y=height(target.x,target.z)+({hill:3.55,elephant:1.55,wheel:12.75,rhino:.74}[id]||2)
+    p.copy(target).addScaledVector(vector,1.08-part*.12)
+    target.y=height(target.x,target.z)+(s.lookH??2)
+    p.y=height(p.x,p.z)+(id==='tomb'?2.6:1.78)
   }
-  if(id!=='monkey')p.y=height(p.x,p.z)+(id==='wheel'?2.8:1.75)
-  spinWheel(angle)
+  if(id!=='wheel') spinWheel(angle)
+  spinSwing(swingAngle,1)
   camera.position.copy(p);camera.lookAt(target);updateScene(time,camera)
-  if(part===0){
-    sun.position.copy(p).add(new V(34,54,-22))
-    sun.target.position.copy(p)
+  if(part===0||id==='wheel'||id==='sakura'){
+    const c=id==='monkey'?new V(...MONKEY_INFO.center):p
+    sun.position.copy(c).add(new V(42,62,-26))
+    sun.target.position.copy(c)
     renderer.shadowMap.needsUpdate=true
   }
-  petals.visible=id==='sakura'
+  petals.visible=id==='sakura'||id==='rhino'
   if(petals.visible){fall(time);petals.instanceMatrix.needsUpdate=true}
+  scene.fog.density=id==='wheel'?.0028:id==='monkey'?.003:.008
   renderer.render(scene,camera)
-  return canvas.toDataURL('image/jpeg',.93).split(',')[1]
+  return canvas.toDataURL('image/jpeg',.92).split(',')[1]
 }
 `
+
 const server = await createServer({
   server: { port: 5222, hmr: false, watch: null },
   plugins: [
@@ -73,7 +96,7 @@ const server = await createServer({
 })
 await server.listen()
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  executablePath: chromePath,
   args: [
     '--enable-unsafe-swiftshader',
     '--no-sandbox',
@@ -95,7 +118,7 @@ try {
   for (const [id, duration] of shots) {
     if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) continue
     await mkdir(out + '/' + id, { recursive: true })
-    const count = process.env.PROBE ? 2 : duration * fps
+    const count = process.env.PROBE ? 2 : Math.round(duration * fps)
     for (let i = 0; i < count; i++) {
       const dest = out + '/' + id + '/' + String(i).padStart(4, '0') + '.jpg'
       if (
@@ -109,10 +132,10 @@ try {
       const start = Date.now()
       const jpeg = await page.evaluate(
         ([id, t, duration]) => window.drawSample(id, t, duration),
-        [id, i / (count - 1), duration],
+        [id, i / Math.max(1, count - 1), duration],
       )
       await writeFile(dest, Buffer.from(jpeg, 'base64'))
-      console.log(id, i, count, Date.now() - start)
+      console.log(id, i, count, Date.now() - start, 'ms')
     }
   }
 } finally {

@@ -15,7 +15,7 @@ function scan(name, u, v, onLoad) {
 
 export function groundMaterial() {
   // UVs span the entire hillside. Match world-scale texels in both directions.
-  const turf = (layer) => scan('grass_ground_' + layer, 1250 / 7, 1150 / 7)
+  const turf = (layer) => scan('grass_ground_' + layer, 1160 / 7, 800 / 7)
   return new T.MeshStandardMaterial({
     map: turf('diff'),
     color: new T.Color(0.97, 1.82, 1.18),

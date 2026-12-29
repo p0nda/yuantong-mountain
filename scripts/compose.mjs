@@ -1,5 +1,5 @@
-// Assemble the WebGL frame sequences and a plan view derived from park.js.
-// Requires FFmpeg (minterpolate, libx264), Chromium and a Chinese font.
+// Assemble the WebGL frame sequences and a 1:1 OSM + DEM map intro card into a 720p MP4.
+// Requires FFmpeg (minterpolate, libx264), Chrome/Chromium, and Noto CJK fonts.
 import { chromium } from 'playwright-core'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync } from 'node:fs'
@@ -7,67 +7,66 @@ import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { CatmullRomCurve3, Vector3 } from 'three'
 import { circuit } from '../park.js'
-import { landmarks, anchor } from '../landmarks.js'
+import { landmarks } from '../landmarks.js'
+import { MONKEY_HILL, PATHS } from '../park-data.js'
 import { mapSvg } from '../guide.js'
+
+const chromePath =
+  process.env.CHROME ||
+  ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
+if (!chromePath) throw Error('No Chromium/Chrome executable found')
+
 const out = resolve(process.env.FRAMES || '/tmp/yt-film')
 const sourceFps = Number(process.env.FPS || 5),
   fps = 25
 const clips = [
-  ['sakura', 4, '圆通花潮', '历史点位  ·  樱花步道为推定路线'],
-  ['hill', 3, '圆通山石牌坊', '相对位置推算  ·  建筑形制待核'],
-  ['elephant', 3, '大象馆', '历史点位  ·  距犀牛馆直线约 398 米'],
-  ['wheel', 3, '高空观览车', '历史点位  ·  设施外观为模拟'],
-  ['rhino', 3, '犀牛馆', '历史点位  ·  展区范围待核'],
-  ['monkey', 5, '猴山比例研究', '独立模型  ·  岛径 36 米、沟宽 4 米均为假设'],
+  ['east', 2.5, '东门（正门）', 'OSM 实测检票口与正门牌坊（way/1568685088）'],
+  [
+    'monkey',
+    5,
+    '猴山 · 双轮廓实测',
+    `挡墙 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m · 岩体 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m · 隔离沟 ${MONKEY_HILL.metrics.moatMin}–${MONKEY_HILL.metrics.moatMax} m`,
+  ],
+  ['sakura', 4, '圆通花潮 · 樱花大道', '真实道路网络叠加 200×100 m 赏花景观带与落樱'],
+  ['hill', 2.5, '圆通山石牌坊与螺峰阁', 'OSM 三座 6.5 m 石牌坊群与传统双檐亭阁'],
+  ['wheel', 3.5, '42 米高空游览车', 'OSM 实测高度 42 m / 容量 112 人 · 登舱俯瞰全园'],
+  ['tomb', 2.5, '唐继尧墓', 'OSM 实测直径 20.2 m / 高 5.8 m 青石圆丘'],
+  ['elephant', 2.5, '亚洲象馆', 'OSM 实测主展区 3,237 ㎡ · 多头动态亚洲象'],
+  ['rhino', 2.5, '犀牛馆与北门方向', 'OSM 实测 1,316 ㎡ 仿木护栏展区 · 实景卧犀'],
 ]
 const intro = 5,
   seconds = intro + clips.reduce((sum, c) => sum + c[1], 0)
+
 const route = new CatmullRomCurve3(
   circuit.map(([x, z]) => new Vector3(x, 0, z)),
   true,
+  'centripetal',
+  0.35,
 )
-route.arcLengthDivisions = 5000
-const width = Math.round(
-  Math.max(...landmarks.map((p) => p.xy[0])) -
-    Math.min(...landmarks.map((p) => p.xy[0])),
-)
-const labels = [
-  [718, '大象馆', -19, -42],
-  [369, '犀牛馆', -9, -42],
-  [751, '高空观览车', -85, 51],
-  [376, '圆通花潮', 57, -32],
-  [380, '抗战纪念碑', 15, 117],
-]
+route.arcLengthDivisions = 6000
 const visual = mapSvg(route)
-  .replace(/<g data-stop=[\s\S]*?<\/g>/g, '')
-  .replace(
-    '</svg>',
-    labels
-      .map(([row, label, dx, dz]) => {
-        const [x, z] = anchor(row)
-        return `<g transform="translate(${x} ${z})"><path d="M0 0 L ${dx} ${dz}" stroke="#9a5042" stroke-width="2"/><circle r="10" fill="#bc604e" stroke="#fff" stroke-width="3"/><text x="${dx}" y="${dz - 7}" text-anchor="middle" font-size="25" fill="#183e36" stroke="#eef3ea" stroke-width="8" paint-order="stroke">${label}</text></g>`
-      })
-      .join('') + '</svg>',
-  )
+
+mkdirSync(out, { recursive: true })
+mkdirSync('previews', { recursive: true })
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  executablePath: chromePath,
   args: ['--no-sandbox'],
 })
 const page = await browser.newPage({ viewport: { width: 1280, height: 720 } })
 async function layer(name, body) {
   await page.setContent(`<!doctype html><meta charset="utf-8"><style>
  *{margin:0;box-sizing:border-box}body{font-family:'Noto Sans CJK SC',sans-serif;color:#fffaf0}
- .intro{display:flex;background:#103d35;width:1280px;height:720px;align-items:center;padding:0 56px}
- .key{width:390px} .plan{width:778px;border-radius:12px;overflow:hidden;background:#eef3ea}
+ .intro{display:flex;background:#103d35;width:1280px;height:720px;align-items:center;padding:0 52px;gap:28px}
+ .key{width:380px} .plan{width:768px;border-radius:14px;overflow:hidden;background:#e7efe5;box-shadow:0 12px 32px #071b1688}
  svg{display:block;width:100%}
  h1,h2{font-family:'Noto Serif CJK SC',serif;font-weight:700}
- h1{font-size:80px;letter-spacing:10px;margin:8px 0 40px}
- b{color:#edc494;letter-spacing:4px;font-size:17px}p{font-size:23px;line-height:1.85}
- .key small{display:block;margin-top:34px;color:#c8dbd0;line-height:1.9;font-size:17px}
- .lower{position:absolute;inset:auto 0 0;padding:115px 58px 46px;background:linear-gradient(#0d211900,#0d2119cd)}
- h2{font-size:43px;letter-spacing:4px;line-height:1.5}
- .lower p{font-size:20px;letter-spacing:1px}
- .num{position:absolute;right:54px;bottom:53px;font-size:18px;letter-spacing:2px}
+ h1{font-size:74px;letter-spacing:8px;margin:8px 0 28px}
+ b{color:#edc494;letter-spacing:3.5px;font-size:16px}p{font-size:21px;line-height:1.85}
+ .key small{display:block;margin-top:26px;color:#c8dbd0;line-height:1.95;font-size:15px}
+ .lower{position:absolute;inset:auto 0 0;padding:110px 56px 42px;background:linear-gradient(#0d211900,#0d2119d4)}
+ h2{font-size:40px;letter-spacing:3px;line-height:1.45}
+ .lower p{font-size:19px;letter-spacing:0.8px}
+ .num{position:absolute;right:52px;bottom:48px;font-size:17px;letter-spacing:2px;opacity:.92}
  </style>${body}`)
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({
@@ -78,21 +77,28 @@ async function layer(name, body) {
 try {
   await layer(
     'map',
-    `<div class="intro"><section class="key"><b>昆明动物园　/　空间校准</b><h1>圆通山</h1>
- <p>${landmarks.length} 处历史设施点<br>东西跨度约 ${width} 米</p>
- <small>点位资料　2022 年<br>虚线为模拟游线，路线未实测<br>猴山位置待核，单独展示</small></section>
+    `<div class="intro"><section class="key"><b>昆明动物园　/　1:1 实测校准</b><h1>圆通山</h1>
+ <p>OSM 园界 · ${PATHS.length} 条步道<br>DEM 地形 1896–1930 m<br>${landmarks.length} 处校正历史点位</p>
+ <small>猴山双轮廓已放回园内（833 ㎡ / 485 ㎡）<br>GCJ-02→WGS-84 残差 1.75 m<br>© OpenStreetMap contributors · ODbL 1.0</small></section>
  <section class="plan">${visual}</section></div>`,
   )
+  // Also refresh clean static previews/map.png for README.md
+  await page.setContent(`<!doctype html><meta charset="utf-8"><style>*{margin:0}body{background:#e7efe5;width:1040px;height:700px;overflow:hidden}svg{display:block;width:1040px;height:700px}</style>${visual}`)
+  await page.setViewportSize({ width: 1040, height: 700 })
+  await page.evaluate(() => document.fonts.ready)
+  await page.screenshot({ path: 'previews/map.png' })
+  await page.setViewportSize({ width: 1280, height: 720 })
   for (const [i, [id, , title, caption]] of clips.entries()) {
     await layer(
       id,
-      `<div class="lower"><h2>${title}</h2><p>${caption}</p><div class="num">圆通山　/　0${i + 1}　</div></div>`,
+      `<div class="lower"><h2>${title}</h2><p>${caption}</p><div class="num">圆通山　/　0${i + 1}</div></div>`,
     )
   }
 } finally {
   await browser.close()
 }
 if (process.env.CARDS_ONLY) process.exit()
+
 const ff = (...args) =>
   execFileSync(
     'ffmpeg',
@@ -108,7 +114,7 @@ const flags = [
   '-preset',
   'veryfast',
   '-crf',
-  '20',
+  '22',
   '-pix_fmt',
   'yuv420p',
 ]
@@ -122,7 +128,6 @@ ff(
   '-t',
   String(intro),
   '-vf',
-  // Match the JPEG sequences so a decoder need not change color range at 5 s.
   'format=rgba,fade=t=in:d=0.35,fade=t=out:st=4.72:d=0.28,scale=out_range=full:out_color_matrix=bt601,format=yuv420p,setsar=1,setparams=range=full:colorspace=bt470bg',
   ...flags,
   '-color_range',
@@ -132,11 +137,8 @@ ff(
   out + '/map.mp4',
 )
 for (const [id, d] of clips) {
-  if (process.env.RESUME && existsSync(out + '/' + id + '.mp4')) continue
-  const last =
-    out + '/' + id + '/' + String(d * sourceFps - 1).padStart(4, '0') + '.jpg'
-  if (process.env.WAIT)
-    while (!existsSync(last)) await new Promise((r) => setTimeout(r, 3000))
+  const count = Math.round(d * sourceFps)
+  const last = out + '/' + id + '/' + String(count - 1).padStart(4, '0') + '.jpg'
   if (!existsSync(last)) throw Error('Missing ' + last)
   const motion =
     sourceFps < fps
@@ -153,7 +155,7 @@ for (const [id, d] of clips) {
     '-filter_complex',
     `[0:v]format=yuv420p,${motion},scale=1280:720:flags=lanczos[frames];[frames][1:v]overlay=0:0,fade=t=in:d=0.2,fade=t=out:st=${d - 0.2}:d=0.2`,
     '-frames:v',
-    String(fps * d),
+    String(Math.round(fps * d)),
     ...flags,
     out + '/' + id + '.mp4',
   )
@@ -162,7 +164,6 @@ await writeFile(
   out + '/film.txt',
   names.map((n) => "file '" + n + ".mp4'").join('\n'),
 )
-mkdirSync('previews', { recursive: true })
 ff(
   '-f',
   'concat',
@@ -185,8 +186,9 @@ ff(
   '-b:a',
   '96k',
   '-af',
-  `volume=4.4,afade=in:d=1.2,afade=out:st=${seconds - 2}:d=2`,
+  `volume=4.0,afade=in:d=1.2,afade=out:st=${seconds - 2}:d=2`,
   '-movflags',
   '+faststart',
   'previews/yuantong-tour.mp4',
 )
+console.log(`Composed previews/yuantong-tour.mp4 (${seconds}s, 1280x720, ${fps}fps)`)

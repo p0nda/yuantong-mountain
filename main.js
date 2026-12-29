@@ -1,14 +1,15 @@
 import * as T from 'three'
 import { parkSound } from './sound.js'
-import { MONKEY_STUDY } from './monkey.js'
+import { MONKEY_INFO } from './monkey.js'
 import { mapSvg, measurements, inspectPoints, studyRuler } from './guide.js'
-import { stops, walkStops, circuit, height } from './park.js'
+import { stops, walkStops, circuit, height, rawElevation, LEVELS } from './park.js'
 import { build } from './scenery.js'
+
 const $ = (s) => document.querySelector(s),
   canvas = $('#view'),
   dialog = $('#map')
 const V = T.Vector3
-const drawRuler = studyRuler(MONKEY_STUDY)
+const drawRuler = studyRuler(MONKEY_INFO)
 const footstep = parkSound($('#sound'))
 let overhead = false,
   pin = null,
@@ -23,26 +24,27 @@ try {
 renderer.toneMapping = T.NeutralToneMapping
 renderer.toneMappingExposure = 1.24
 const scene = new T.Scene(),
-  camera = new T.PerspectiveCamera(60, 1, 0.065, 850)
+  camera = new T.PerspectiveCamera(60, 1, 0.065, 950)
 scene.background = new T.Color(0xb5e3f2)
-scene.fog = new T.FogExp2(0xe5e9e6, 0.009)
+scene.fog = new T.FogExp2(0xe5e9e6, 0.0065)
 const shadowOrigin = new V(1e4, 1e4, 1e4)
 const sun = new T.DirectionalLight(0xffead0, 3.85)
 scene.add(new T.HemisphereLight(0xe2edff, 0xe4c3ab, 1.96), sun, sun.target)
 sun.castShadow = true
 Object.assign(sun.shadow.camera, {
-  left: -24,
-  right: 24,
-  top: 24,
-  bottom: -24,
+  left: -30,
+  right: 30,
+  top: 30,
+  bottom: -30,
   near: 0.5,
-  far: 150,
+  far: 165,
 })
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.normalBias = 0.026
+sun.shadow.normalBias = 0.03
 sun.shadow.bias = -0.0003
 renderer.shadowMap.type = T.PCFSoftShadowMap
+
 let high = !/swiftshader|llvmpipe/i.test(
   renderer
     .getContext()
@@ -53,8 +55,8 @@ let high = !/swiftshader|llvmpipe/i.test(
 )
 function resize() {
   const ratio = Math.min(devicePixelRatio, high ? 2 : 1)
-  camera.far = high ? 235 : 106
-  scene.fog.density = high ? 0.0085 : 0.016
+  camera.far = high ? 380 : 145
+  scene.fog.density = high ? 0.0052 : 0.0115
   renderer.setPixelRatio(ratio)
   renderer.setSize(innerWidth, innerHeight, false)
   renderer.shadowMap.enabled = true
@@ -73,22 +75,28 @@ $('#quality').onclick = () => {
 }
 window.onresize = resize
 resize()
+
+// Gentle curve through the 149 real OSM route vertices (centripetal avoids overshoot loops).
 const route = new T.CatmullRomCurve3(
   circuit.map(([x, z]) => new V(x, 0, z)),
   true,
+  'centripetal',
+  0.35,
 )
-route.arcLengthDivisions = 5000
+route.arcLengthDivisions = 6000
 const length = route.getLength(),
   arcs = route.getLengths()
 for (const s of walkStops) {
-  const index = circuit.findIndex(([x, z]) => s.x === x && s.z === z)
-  s.m = arcs[Math.round((index / circuit.length) * (arcs.length - 1))]
+  const idx = s.routeIndex ?? circuit.findIndex(([x, z]) => s.x === x && s.z === z)
+  s.m = arcs[Math.round((idx / circuit.length) * (arcs.length - 1))]
 }
+
 const ready = new Promise((resolve) => {
   T.DefaultLoadingManager.onLoad = resolve
 })
-const { spinWheel, update: updateScene } = build(scene, route)
+const { spinWheel, spinSwing, update: updateScene } = build(scene, route)
 await ready
+
 const petals = new T.InstancedMesh(
   new T.SphereGeometry(1, 5, 3),
   new T.MeshBasicMaterial({ color: 0xffc1cf }),
@@ -111,24 +119,29 @@ function fall(t) {
     petals.setMatrixAt(i, flake.matrix)
   }
 }
+
 const chart = $('#chart'),
   list = $('#list')
 chart.innerHTML = mapSvg(route)
 measurements(dialog)
+
 let lastDisplay = ''
 let distance = 0,
   yaw = 0,
   auto = false,
-  ride = false,
+  ride = null, // null | 'wheel' | 'swing'
   angle = 0,
+  swingAngle = 0,
   index = 0,
   focus = true
 const keys = new Set()
+
 function play(value) {
   auto = value
   $('#play').textContent = auto ? 'Ⅱ　暂停' : '▶　自动游'
   if (auto) focus = false
 }
+
 function jump(i) {
   index = (i + stops.length) % stops.length
   const s = stops[index]
@@ -137,26 +150,29 @@ function jump(i) {
   distance = s.m ?? 0
   yaw = 0
   pitch = 0
-  ride = false
+  ride = null
   focus = true
   angle = 0
+  swingAngle = 0
   play(false)
   keys.clear()
   dialog.close()
   history.replaceState(null, '', '#' + s.id)
   update()
 }
+
 stops.forEach((s, i) => {
   const b = document.createElement('button')
   b.textContent = i + 1 + '　' + s.name
   b.onclick = () => jump(i)
-  if (!s.isolated)
-    chart.querySelector('[data-stop="' + i + '"]').onclick = () => {
+  const badge = chart.querySelector('[data-stop="' + i + '"]')
+  if (badge)
+    badge.onclick = () => {
       if (!$('#measure').open) jump(i)
     }
-  else b.textContent = '猴山 · 独立研究'
   list.append(b)
 })
+
 inspectPoints(dialog, route, (info) => {
   jump(0)
   move(info.m)
@@ -165,6 +181,7 @@ inspectPoints(dialog, route, (info) => {
   update()
   history.replaceState(null, '', location.pathname + location.search)
 })
+
 $('#back').onclick = () => $('#guide').click()
 $('#vantage').onclick = () => {
   overhead = !overhead
@@ -172,51 +189,58 @@ $('#vantage').onclick = () => {
   pitch = 0
   update()
 }
+
+function nearStop(s, tol = 22) {
+  return (
+    Math.min(
+      Math.abs(distance - s.m),
+      length - Math.abs(distance - s.m),
+    ) < tol
+  )
+}
+
 function update() {
   $('i').style.width = (100 * distance) / length + '%'
-  const display = [
-    index,
-    ride,
-    overhead,
-    pin?.row,
-    Math.abs(distance - stops[index].m) > 14,
-  ].join()
+  const s = stops[index]
+  const atMonkey = !!s.isMonkey && nearStop(s, 24)
+  const atWheel = s.id === 'wheel' && nearStop(s, 24)
+  const pos = route.getPointAt(distance / length)
+  const alt = Math.round(rawElevation(pos.x, pos.z))
+  const display = [index, ride, overhead, pin?.row, atMonkey, atWheel, alt].join()
   if (display === lastDisplay) return
   lastDisplay = display
-  const s = stops[index]
   $('#back').hidden = !pin
   $('#marker').hidden = true
-  $('#vantage').hidden = !s.isolated
-  $('#vantage').textContent = overhead ? '回到观景台' : '俯瞰岛体'
-  document.body.classList.toggle('studying', !!s.isolated)
-  $('#track').hidden = !!s.isolated || !!pin
-  $('#play').hidden = !!s.isolated || !!pin
+  $('#vantage').hidden = !!ride || !!pin || !atMonkey
+  $('#vantage').textContent = overhead ? '回到观景台' : '俯瞰猴山'
+  document.body.classList.toggle('studying', overhead)
+  $('#track').hidden = overhead || !!pin || !!ride
+  $('#play').hidden = overhead || !!pin || !!ride
   $('#kind').textContent = pin
-    ? '2022 年记录 · 位置示意'
-    : s.isolated
-      ? '无实测位置 · 假设尺寸'
-      : ride
-        ? '高空观景　/　摩天轮'
-        : '0' +
-          (index + 1) +
-          '　/　' +
-          s.category +
-          (s.reference ? ' · 历史点位' : ' · 推定')
-  $('#name').textContent = pin ? pin.name : ride ? '乘坐中' : s.name
-  $('#ride').hidden = !!pin || s.id !== 'wheel' || Math.abs(distance - s.m) > 14
-  $('#ride').textContent = ride ? '下车' : '乘坐摩天轮'
+    ? `2022 年校正点位 · 海拔 ${alt} m`
+    : ride === 'wheel'
+      ? `高空观景 / 42m 摩天轮 · 海拔 ${Math.round(rawElevation(camera.position.x, camera.position.z))} m`
+      : ride === 'swing'
+        ? `游乐体验 / 飓风飞椅 · 海拔 ${alt} m`
+        : `${String(index + 1).padStart(2, '0')} / ${s.category} · 海拔 ${alt} m`
+  $('#name').textContent = pin
+    ? pin.name
+    : ride === 'wheel'
+      ? '高空游览车'
+      : ride === 'swing'
+        ? '飓风飞椅'
+        : s.name
+  $('#ride').hidden = !!pin || ride === 'swing' || !atWheel
+  $('#ride').textContent = ride === 'wheel' ? '下车' : '乘坐摩天轮'
+  $('#swing').hidden = !!pin || ride === 'wheel' || !atWheel
+  $('#swing').textContent = ride === 'swing' ? '下车' : '乘坐飓风飞椅'
   $('#speed').hidden = !ride
-  $('nav').hidden = ride
+  $('nav').hidden = !!ride
   $('nav').style.display = ride ? 'none' : 'inline-flex'
   $('#help').textContent = pin
     ? '标记仅指示方向 · 滚动继续'
-    : s.isolated
-      ? '岛径 ' +
-        MONKEY_STUDY.islandRadius * 2 +
-        ' m 与沟宽 ' +
-        MONKEY_STUDY.ditchWidth +
-        ' m 均为假设' +
-        (overhead ? '' : ' · 拖动可环视')
+    : overhead
+      ? `实测挡墙 ${MONKEY_INFO.wallLen}×${MONKEY_INFO.wallWid} m · 岩体 ${MONKEY_INFO.rockLen}×${MONKEY_INFO.rockWid} m`
       : ride
         ? '左右拖动环顾　·　按 Esc 下车'
         : '上下拖动或滚轮前行　·　左右拖动环顾'
@@ -224,17 +248,13 @@ function update() {
     b.classList.toggle('active', index === i),
   )
 }
+
 $('#guide').onclick = () => {
   play(false)
   keys.clear()
   const p = ride ? camera.position : route.getPointAt(distance / length)
-  if (pin) {
-    $('#measure').open = true
-  }
-  $('#dot').setAttribute(
-    'visibility',
-    stops[index].isolated ? 'hidden' : 'visible',
-  )
+  if (pin) $('#measure').open = true
+  $('#dot').setAttribute('visibility', 'visible')
   $('#dot').setAttribute('cx', p.x)
   $('#dot').setAttribute('cy', p.z)
   dialog.showModal()
@@ -247,13 +267,39 @@ $('#play').onclick = () => {
   play(!auto)
 }
 $('#ride').onclick = () => {
-  const board = !ride
-  jump(index)
-  ride = board
+  const board = ride !== 'wheel'
+  if (board) {
+    overhead = false
+    focus = false
+    play(false)
+    yaw = 0
+    pitch = 0
+    angle = 1.65
+    ride = 'wheel'
+  } else {
+    ride = null
+    jump(index)
+  }
   update()
 }
+$('#swing').onclick = () => {
+  const board = ride !== 'swing'
+  if (board) {
+    overhead = false
+    focus = false
+    play(false)
+    yaw = 0
+    pitch = 0
+    ride = 'swing'
+  } else {
+    ride = null
+    jump(index)
+  }
+  update()
+}
+
 function move(step) {
-  if (ride || stops[index].isolated) return
+  if (ride || overhead) return
   pin = null
   phase += Math.abs(step) / 0.78
   focus = false
@@ -265,6 +311,7 @@ function move(step) {
   }, 0)
   update()
 }
+
 let last,
   pitch = 0,
   immersive = false
@@ -282,12 +329,12 @@ canvas.onpointerdown = (e) => {
 canvas.onpointermove = (e) => {
   if (!canvas.hasPointerCapture(e.pointerId) || !last) return
   yaw += (last.clientX - e.clientX) * 0.006
-  if (stops[index].isolated && overhead) {
+  if (overhead) {
     yaw = 0
     pitch = 0
     return
   }
-  if (pin || immersive || ride || stops[index].isolated)
+  if (pin || immersive || ride)
     pitch = T.MathUtils.clamp(
       pitch + (e.clientY - last.clientY) * 0.005,
       -1,
@@ -296,12 +343,12 @@ canvas.onpointermove = (e) => {
   else if (
     Math.abs(last.clientY - e.clientY) > Math.abs(last.clientX - e.clientX)
   )
-    move((last.clientY - e.clientY) * 0.085)
+    move((last.clientY - e.clientY) * 0.09)
   last = e
 }
 canvas.onwheel = (e) => {
   play(false)
-  move(e.deltaY * 0.028)
+  move(e.deltaY * 0.03)
 }
 window.onkeydown = (e) => {
   if (dialog.open) return
@@ -309,7 +356,11 @@ window.onkeydown = (e) => {
     $('#immerse').click()
     return
   }
-  if (e.key === 'Escape' && ride) jump(index)
+  if (e.key === 'Escape' && ride) {
+    ride = null
+    jump(index)
+    return
+  }
   if (e.key.startsWith('Arrow')) {
     e.preventDefault()
     keys.add(e.key)
@@ -318,6 +369,7 @@ window.onkeydown = (e) => {
 }
 window.onkeyup = (e) => keys.delete(e.key)
 window.onblur = () => keys.clear()
+
 function fromHash() {
   jump(
     Math.max(
@@ -328,11 +380,20 @@ function fromHash() {
 }
 window.onhashchange = fromHash
 fromHash()
+
 let fast = false
 $('#speed').onclick = () => {
   fast = !fast
   $('#speed').textContent = fast ? '恢复原速' : '加速'
 }
+
+function inBlossomArea(x, z) {
+  return (
+    (x > 5 && x < 265 && z > -168 && z < 98) ||
+    (x > 335 && x < 448 && z > 180 && z < 248)
+  )
+}
+
 let previous = performance.now(),
   time = 0
 function tick(now) {
@@ -343,71 +404,66 @@ function tick(now) {
     requestAnimationFrame(tick)
     return
   }
-  if (auto) move(dt * 2.5)
-  if (keys.has('ArrowUp')) move(dt * 1.85)
-  if (keys.has('ArrowDown')) move(-dt * 1.85)
+  if (auto) move(dt * 3.0)
+  if (keys.has('ArrowUp')) move(dt * 2.2)
+  if (keys.has('ArrowDown')) move(-dt * 2.2)
   yaw += dt * 1.7 * (keys.has('ArrowLeft') - keys.has('ArrowRight'))
-  angle += dt * (ride ? (fast ? 0.46 : 0.23) : 0.12)
+  angle += dt * (ride === 'wheel' ? (fast ? 0.36 : 0.16) : 0.08)
+  swingAngle += dt * (ride === 'swing' ? (fast ? 1.9 : 1.05) : 0.65)
 
   if (overhead) yaw = 0
-  const s = stops[index],
-    p = route.getPointAt(distance / length)
-  if (s.isolated) p.set(s.x, 3.6, s.z)
-  else p.y = height(p.x, p.z) + 1.71
-  const target = route.getPointAt(((distance + 9) % length) / length)
-  target.y = height(target.x, target.z) + 1.73
+  const s = stops[index]
+  const p = route.getPointAt(distance / length)
+  p.y = height(p.x, p.z) + 1.72
+  const target = route.getPointAt(((distance + 10) % length) / length)
+  target.y = height(target.x, target.z) + 1.72
   const near = Math.min(
     Math.abs(distance - (s.m ?? 0)),
     length - Math.abs(distance - (s.m ?? 0)),
   )
-  if (focus || (auto && near < 18 && !['sakura', 'crabapple'].includes(s.id))) {
+  if (focus || (auto && near < 20 && s.id !== 'sakura')) {
     const [x, z] = s.look
-    const aim = new V(
-      x,
-      height(x, z) +
-        ({
-          rhino: 0.65,
-          monkey: 1.7,
-          wheel: 12,
-          gate: 4,
-          hill: 3.5,
-          memorial: 5,
-        }[s.id] || 1.73),
-      z,
-    )
-    target.lerp(aim, focus ? 1 : 1 - T.MathUtils.smoothstep(near, 3, 18))
+    const aim = new V(x, height(x, z) + (s.lookH ?? 1.8), z)
+    target.lerp(aim, focus ? 1 : 1 - T.MathUtils.smoothstep(near, 3, 20))
   }
-  const planView = s.isolated && overhead
-  // Fit the moat on narrow displays without moving beyond the low-tier far plane.
-  const zoom = planView ? Math.min(1, camera.aspect * 1.18) : 1
+  const planView = !!s.isMonkey && overhead
+  const zoom = planView ? Math.min(1, camera.aspect * 1.15) : 1
   if (camera.zoom !== zoom) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
   }
-  scene.fog.density = planView ? 0.004 : high ? 0.0085 : 0.016
+  scene.fog.density = planView ? 0.0025 : ride === 'wheel' ? 0.0028 : high ? 0.0052 : 0.0115
   if (planView) {
-    p.set(s.look[0], 54, s.look[1] + 5)
-    target.set(s.look[0], 0, s.look[1])
+    const [mx, mz] = MONKEY_INFO.center
+    p.set(mx, LEVELS.monkeyDeck + 58, mz + 4)
+    target.set(mx, LEVELS.monkeyDeck, mz)
   }
   if (pin) {
     const [x, z] = pin.xy
     target.set(x, height(x, z) + 1.7, z)
   }
-  if (!s.isolated && !ride && !pin) footstep(phase)
+  if (!ride && !overhead && !pin) footstep(phase)
   const car = spinWheel(angle)
-  if (ride) {
+  const chair = spinSwing(swingAngle, ride === 'swing' && fast ? 1.45 : 1.0)
+  if (ride === 'wheel') {
     p.copy(car)
     target
       .copy(p)
-      .add(new V(-10, -Math.min(5, (p.y - height(p.x, p.z)) * 0.23), 4.8))
+      .add(new V(12, -Math.min(8, (p.y - LEVELS.ferris) * 0.25), -6))
+    update()
+  } else if (ride === 'swing') {
+    p.copy(chair.pos)
+    target.copy(chair.pos).addScaledVector(chair.tangent, 12).add(new V(0, -1.6, 0))
   }
+
   camera.position.copy(p)
   camera.lookAt(target)
   camera.rotateOnWorldAxis(new V(0, 1, 0), yaw)
   camera.rotateX(pitch)
   camera.updateMatrixWorld()
   updateScene(time, camera)
-  drawRuler(camera, s.look, planView && !immersive)
+  drawRuler(camera, MONKEY_INFO.center, LEVELS.monkeyDeck, planView && !immersive)
+
   if (pin) {
     const marker = $('#marker')
     const screen = target.clone().project(camera)
@@ -424,21 +480,24 @@ function tick(now) {
       Math.round(Math.hypot(p.x - target.x, p.z - target.z)) +
       ' m'
   }
-  const centre = s.isolated ? new V(s.look[0], 0, s.look[1]) : p
+
+  const centre = planView ? new V(MONKEY_INFO.center[0], LEVELS.monkeyDeck, MONKEY_INFO.center[1]) : p
   if (
-    shadowOrigin.distanceTo(centre) > (high ? 1 : 5) ||
+    shadowOrigin.distanceTo(centre) > (high ? 1 : 6) ||
     renderer.shadowMap.needsUpdate
   ) {
     shadowOrigin.copy(centre)
-    sun.position.copy(centre).add(new V(34, 54, -22))
+    sun.position.copy(centre).add(new V(42, 62, -26))
     sun.target.position.copy(centre)
     renderer.shadowMap.needsUpdate = true
   }
-  if (!ride && !s.isolated && (distance < 100 || distance > length - 58)) {
+
+  if (!ride && !planView && inBlossomArea(p.x, p.z)) {
     petals.visible = true
     fall(time)
     petals.instanceMatrix.needsUpdate = true
   } else petals.visible = false
+
   renderer.render(scene, camera)
   $('#loading').hidden = true
   requestAnimationFrame(tick)

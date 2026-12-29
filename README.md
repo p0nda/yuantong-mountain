@@ -1,57 +1,44 @@
-# 圆通山 · 春日漫游
+# 圆通山 · 昆明动物园 1:1 漫游
 
-[观看 26 秒阶段演示](previews/yuantong-tour.mp4)　·　[空间资料与误差](research/README.md)
+[观看 30 秒实测版演示视频](previews/yuantong-tour.mp4)　·　[空间资料、配准与误差说明](research/README.md)
 
-![圆通山 45 处历史设施记录和模拟游线，网格间距为 100 米](previews/map.png)
+![圆通山 1:1 OSM 园界、103 条真实步道、等高线与 45 处校正点位图（网格间距 100 米）](previews/map.png)
 
-项目用 45 处 2022 年设施记录校准圆通山的相对位置。导览地图与三维场景共用米制坐标。沿线有 9 个跳转站，另有 1 个独立的猴山比例研究模型。
+项目基于 **OpenStreetMap 实测园界与路网**、**AWS Terrarium z=15 高程数据（DEM）** 与 **45 处 2022 年历史点位（GCJ-02 → WGS-84 逆向纠偏）** 搭建 1:1 米制坐标的圆通山 / 昆明动物园 Three.js 三维漫游场景。沿真实步道串联 **11 个跳转站**，猴山已按实测双轮廓放回园内真实位置。
 
-**真实园界、路网、高程和展区轮廓仍待核实。** 约 2.26 公里是模拟环线长度，不用于现场导航。猴山未定位，岛径 36 米和沟宽 4 米均为建模假设。
+## 运行与操作
 
-## 运行
+使用 Node 22.12+，执行 `npm ci` 和 `npm run dev`。生产版通过 `npm run build` 生成到 `dist/`。原始二维版保存在 `public/classic.html`（运行时路径 `/classic.html`）。浏览器测试执行 `npm test`（自动探测 `/usr/bin/chromium` 或 `/usr/bin/google-chrome`，也可通过 `CHROME` 指定；设置 `SHOTS` 为目录可导出全站截图）。
 
-使用 Node 22.12+，执行 `npm ci` 和 `npm run dev`。生产版通过 `npm run build` 生成，使用静态 HTTP 服务托管 dist。原始二维版保存在 `public/classic.html`，运行时路径为 `/classic.html`。浏览器测试用 `npm test`，默认 Chromium 路径为 /usr/bin/chromium，可通过 CHROME 环境变量指定。设置 SHOTS 为已有目录可保存逐站截图。测试按需推进动画帧，不测帧率。
+- **11 个实测站点**：支持园区导览图点击、列表跳转或 URL Hash 直达：`#east`（东门正门）、`#pond`（水禽池）、`#monkey`（猴山双轮廓）、`#sakura`（圆通花潮）、`#memorial`（滇西抗战纪念碑）、`#hill`（圆通山石牌坊与螺峰阁）、`#wheel`（42 m 高空游览车与飓风飞椅）、`#tomb`（唐继尧墓）、`#elephant`（亚洲象馆）、`#rhino`（犀牛馆）、`#gate`（北门樱花长阶）。
+- **猴山实测俯瞰**：在猴山站点击「俯瞰猴山」，从正上方核对 `way/1137593421` 挡墙（约 44.8×24.9 m / 833 ㎡）、`way/1254790749` 岩体（约 37.6×17.9 m / 485 ㎡）及隔离沟（3.2–3.8 m，中位 3.6 m）。
+- **可游玩游乐设施**：在游乐园站点击「乘坐摩天轮」（42 m 高空游览车，28 座 / 容量 112 人，登舱直接升空远眺全园）或「乘坐飓风飞椅」（倾斜旋转离心飞椅第一人称体验），均支持加速、拖动环顾及 `Esc` 下车。
+- **测距与定位**：展开「测距与定位」，点击地图任意两个绿点或使用下拉菜单计算校正后的直线距离；点击「在步道上查看终点方向」跳转至最近主游线机位并显示方向标。
+- **漫游与沉浸**：上下拖动、滚轮或上下方向键沿真实 OSM 环线（约 2.60 km）移动，左右拖动或左右键环顾；点击「沉浸」收起界面抬头赏花，`Esc` 退出；「环境音」默认关闭，开启后播放林间环境音与脚步声。
+- **画质分档**：实体显卡默认高清档（更远视距、最高 2× DPR、实时阴影）；软件渲染默认标准档（分段阴影更新与实例裁剪）。
 
-- 点击园区导览中的编号或名称跳转。链接末尾支持 #sakura、#crabapple、#east、#memorial、#hill、#wheel、#elephant、#gate、#rhino。#monkey 只打开独立研究模型。
-- 展开「测距与定位」，依次点击地图绿点或选择下拉菜单的起点和终点。点击「在步道上查看终点方向」会转到最近的步道机位。标记表示历史位置，并非所有设施都已建模。
-- 在猴山点击「俯瞰岛体」核对模型尺寸。点击「回到观景台」恢复斜视视角。
-- 环境音默认关闭。开启后会播放通用林间鸟鸣与合成脚步声。
-- 上下拖动、滚轮或上下键沿路移动。左右拖动或左右键环视。自动游会跟随环线并转向景点。
-- 点「沉浸」收起界面，拖动可俯仰和环视，滚轮或上下方向键仍可沿路走。点「退出沉浸」或按 Esc 恢复。
-- 在摩天轮站点击乘坐，可加速、环视、下车。Esc 可退出。该设施是模拟体验，未确认现址和运营情况。
-- 高清档按帧更新阴影，支持更远的视距及最高 2 倍像素比。软件渲染默认标准档，阴影分段更新。软件渲染可能明显卡顿，实体显卡性能待实测。
+## 已 1:1 实测还原 vs 程序化重建
 
-## 复现空间检查和演示
+| 类别 | 1:1 实测数据来源 | 当前还原状态 |
+| --- | --- | --- |
+| 园界与面积 | OSM `way/35842505`（约 971×653 m，24.52 ha） | 实测还原，导览图与 3D 地形共用坐标 |
+| 地形高程 | AWS Terrarium z=15 DEM（园内 1895.9–1929.7 m） | 真实 33.8 m 起伏，关键建筑/水域/猴山台地平滑找平 |
+| 道路与长阶 | OSM 园内 103 条步道（含北门双侧 104 m 石阶） | 全部合批铺设，18 处台阶生成 3D 石阶与护栏 |
+| 猴山 | OSM 双轮廓 `way/1137593421` + `way/1254790749` | 已放回园内真实位置，含 3.4 m 沉降沟与 14 只动态猕猴 |
+| 主要展区 | 大象馆 3237 ㎡ + 西展区 470 ㎡、犀牛馆 1316 ㎡、长颈鹿馆 1307 ㎡、猛兽区、水禽池 1349 ㎡、鸟园、熊猫馆 | 严格按实测多边形围栏与场地铺设 |
+| 游乐设施与文物 | 42 m 高空游览车、飓风飞椅、旋转木马、唐继尧墓（直径 20.2 m / 高 5.8 m）、三座石牌坊（6.5 m）、抗战/缅甸纪念碑、8 座亭阁、明城墙残段 | 实测坐标与主要尺寸，建筑立面与装饰细节为程序化重建 |
+| 植被、纹理与动物 | 「圆通樱潮」200×100 m 赏花带与森林分布范围 | 云南樱花/垂丝海棠/常绿林为程序化分布，动物数量/动作/无互动为模拟 |
 
-`npm run check-map` 只检查本地几何关系，`npm test` 还会验证地理数据转换、十个场景、测距、定位、沉浸视角与摩天轮操作。检查内容详见[空间资料与误差](research/README.md)。
+## 复现数据编译、检查与演示视频
 
-`npm run film` 使用 Chromium、FFmpeg（需要 minterpolate 和 libx264）及思源黑体、思源宋体生成演示，保存为 `previews/yuantong-tour.mp4`。默认将临时帧写入 `/tmp/yt-film`。可用 FRAMES 指定目录，用 CHROME 指定浏览器路径。录制相机只在专用开发服务器注入。
+- `node scripts/build-park-data.mjs`：从 `survey/osm-park.json`（或 `/tmp/osm_kunming.json`）与 AWS Terrarium z=15 切片重新生成 `dem-data.js` 和 `park-data.js`（纯 Node.js 零额外依赖）。
+- `npm run survey`：通过 Overpass（支持 `maps.mail.ru` 镜像回退）采集最新 OSM 数据至 `survey/kunming.geojson`。
+- `npm run check-map`：校验 45/45 校正点位落入园界、缅甸战役纪念碑残差 `< 3 m`、猴山实测尺寸、DEM 高程范围及 11 站主游线零穿入展区。
+- `npm run film`：使用 Chrome/Chromium、FFmpeg（需 `minterpolate` 与 `libx264`）与思源黑/宋体生成 30 秒 1280×720（25 fps, H.264/AAC）阶段演示 `previews/yuantong-tour.mp4` 及静态导览图 `previews/map.png`。
 
-| 时间 | 内容 |
-| --- | --- |
-| 00–05 秒 | 带 100 米比例尺的历史设施分布图 |
-| 05–12 秒 | 圆通花潮、圆通山石牌坊 |
-| 12–21 秒 | 大象馆、高空观览车、犀牛馆 |
-| 21–26 秒 | 猴山比例研究，从高处下降到观景台方向 |
+## 致谢与版权
 
-这版在软件渲染环境下用 960 × 540、每秒 5 帧采集三维画面，各段分别做运动补帧和放大，输出 1280 × 720、25 fps、H.264/AAC。演示的播放帧率不代表实时性能。枝叶和护栏等细小物体在补帧时可能有局部重影。
-
-## 地图依据与误差
-
-[昆明地点表](https://github.com/Joshua-sung/cwmaps/blob/b1e5c870d12b1a621ba86b19e272f229a7f82c3b/China/Kunming_combined_places.csv) 中第 192 项圆通山为 102.711621、25.052691，Dianxi Compaign Monument Relics 为 102.71128、25.05334。按同源坐标差折算，纪念碑在参考原点西约 34 米、北约 72 米。绿色标号表示景点有坐标参考，镜头位于观赏位置。此表的东北门点偏西北，未直接采用。坐标系未确认，不能直接与 WGS84 叠加。
-
-[昆明旅行资料](https://github.com/YifanLiu2/ROEGEN-RecSys-24-EQR/blob/80397afd03e1a630f50e730219f11a5814a30536/data/Traveldest/corpus/cities/Kunming.txt) 记载了北入口、东南侧圆通山公交站、南侧圆通寺及樱花、垂丝海棠。[昆明文物清单](https://github.com/szqq0512/szqq0512.github.io/blob/d3002bf352f83ce95f499234c64e5ea3ea129cba/旅游/中国各地旅游资源/西南地区/云南省/昆明市.md) 列有圆通山石牌坊和滇西抗战阵亡将士纪念碑遗址。造型均为美术示意。
-
-[园方通报转载](https://github.com/nuz007/qqnews/blob/4299fdae51a7486005f046e03b6cb9cfe2c8f82f/2024-01-27/昆明动物园：决定立即采用诱捕方式将猫移出猴山.md) 和 [历史报道](https://github.com/nuz007/qqnews/blob/4299fdae51a7486005f046e03b6cb9cfe2c8f82f/2024-01-28/“猫猴共处”风波中的昆明动物园：曾有女童与老虎合影被咬死.md) 分别提及猴山和大象馆。动物数量、动作和展区位置均为模拟。
-
-## 进一步校准
-
-park.js 以米为单位，X 向东、Z 向南。stops 中 x、z 是镜头停靠点，look 是注视点。via 为游线控制点，height 为程序坡面。红色站点、全部道路和地形尚未实测，导览图和场景共用同一条曲线。
-
-可访问 Overpass 时运行 `npm run survey`，或使用 `npm run survey -- 文件.json` 导入 Overpass 的 out geom JSON，输出 survey/kunming.geojson。当前环境拒绝访问地图站点，仅用测试样本验证转换。数据来自 [OpenStreetMap 贡献者](https://www.openstreetmap.org/copyright)，遵循 ODbL。查询包含园外邻近要素，关系按成员拆分，需在 GIS 中核对拼接、筛选园内步道、统一坐标系后再修改 park.js。采集文件不会自动覆盖场景。精确还原还需要园区导览图、地形高程、展馆轮廓和现场照片。
-
-## 实拍建模参考
-
-- [lI-MF 的圆通山动物园摄影条目](https://github.com/lI-MF/Space-s1/blob/fc7a694573cc2aae9c33686ec199e3bace9ca441/src/views/Photography/Photography.vue) 和[枝头近照](https://github.com/lI-MF/Space-s1/blob/fc7a694573cc2aae9c33686ec199e3bace9ca441/src/assets/imgage/ying_hua.jpg)。参照深色分枝、浅色重瓣花、深红花苞与零星幼叶生成枝簇。花色随路段变化。
-- [DF-Master 的昆明游记](https://github.com/DF-Master/yidablog/blob/ca7fab15fe229bd189c617f1df2a9ae227adb1d7/source/_posts/2026KUNMING.md) 和[动物园照片](https://github.com/DF-Master/yidapicbed/blob/main/2026/2026KUNMING/2026KUNMING03.jpg)。参照卧犀的体态、双角、沙地及双横杆围栏建模。新增站点为模拟观察位置。
-- 照片只作视觉参考。模型由代码生成。使用 [Poly Haven 扫描材质](public/surfaces/CREDITS.md)、[EZ-Tree 纹理和环境音](public/forest/CREDITS.md) 以及生成的花枝贴图，没有把参考照片打包进项目。两张照片只覆盖局部，步道铺装、建筑造型、植被布局及其他动物细节均为推定。
+- 地理要素与路网数据：© [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)（ODbL 1.0）。
+- 高程数据：AWS Open Data Terrain Tiles（Terrarium z=15）。
+- 贴图与环境音：[Poly Haven 扫描材质](public/surfaces/CREDITS.md)、[EZ-Tree 纹理与环境音](public/forest/CREDITS.md)。
+- 历史点位存档与实拍视觉参考详见 [research/README.md](research/README.md)。

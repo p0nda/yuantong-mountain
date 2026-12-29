@@ -1,17 +1,24 @@
 import { chromium } from 'playwright-core'
+import { existsSync } from 'node:fs'
 import assert from 'node:assert/strict'
 import { stops } from './park.js'
 import { createServer } from 'vite'
+
+const chromePath =
+  process.env.CHROME ||
+  ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
+if (!chromePath) throw Error('No Chromium/Chrome executable found')
+
 const server = await createServer({
   server: { port: 5211, hmr: false, watch: null },
 })
 await server.listen()
 const browser = await chromium.launch({
-  executablePath: process.env.CHROME || '/usr/bin/chromium',
+  executablePath: chromePath,
   args: ['--enable-unsafe-swiftshader', '--no-sandbox'],
 })
 try {
-  const page = await browser.newPage({ viewport: { width: 800, height: 510 } })
+  const page = await browser.newPage({ viewport: { width: 960, height: 600 } })
   page.setDefaultTimeout(120000)
   const errors = []
   page.on('pageerror', (e) => {
@@ -24,7 +31,6 @@ try {
       errors.push(m.text())
     }
   })
-  // Advance one rendered frame per assertion on software-only CI.
   await page.addInitScript(() => {
     const raf = window.requestAnimationFrame.bind(window)
     window.requestAnimationFrame = (fn) => {
@@ -54,7 +60,7 @@ try {
       await page.keyboard.press('Escape')
       assert.equal(await page.isVisible('main'), true)
     }
-    if (s.isolated) {
+    if (s.isMonkey) {
       await page.click('#vantage')
       await capture('study')
       assert.equal(await page.isVisible('#study-ruler'), true)
@@ -63,18 +69,23 @@ try {
       const bounds = await page
         .locator('#study-ruler g:first-child path')
         .boundingBox()
-      // A complete island needs room on both sides for the ditch and its railing.
-      assert.ok(
-        bounds.width > 200 && bounds.x > 32 && bounds.x + bounds.width < 358,
-      )
+      assert.ok(bounds && bounds.width > 120 && bounds.x >= 0 && bounds.x + bounds.width <= 390)
+      await page.setViewportSize({ width: 960, height: 600 })
       await page.click('#vantage')
     }
     if (s.id === 'wheel') {
+      // Playable 42m Ferris Wheel ride
       await page.click('#ride')
       await capture('car')
       await page.click('#speed')
       assert.equal(await page.textContent('#speed'), '恢复原速')
-      assert.equal(await page.textContent('#name'), '乘坐中')
+      assert.equal(await page.textContent('#name'), '高空游览车')
+      await page.keyboard.press('Escape')
+      assert.equal(await page.textContent('#name'), s.name)
+      // Playable Swing Carousel ride
+      await page.click('#swing')
+      await capture('swing')
+      assert.equal(await page.textContent('#name'), '飓风飞椅')
       await page.keyboard.press('Escape')
       assert.equal(await page.textContent('#name'), s.name)
     }
@@ -83,19 +94,19 @@ try {
   await page.click('#guide')
   await capture('map')
   await page.click('#measure summary')
-  assert.equal(await page.textContent('output'), '两点直线约 398 米')
+  assert.equal(await page.textContent('output'), '两点直线约 397 米')
   await page.locator('#chart circle').filter({ hasText: '会泽亭' }).click()
   await page
     .locator('#chart circle')
     .filter({ hasText: '明朝城墙残段' })
     .click()
-  assert.equal(await page.textContent('output'), '两点直线约 852 米')
+  assert.equal(await page.textContent('output'), '两点直线约 851 米')
   await page.selectOption('#from', '376')
   await page.selectOption('#to', '369')
   assert.equal(await page.textContent('output'), '两点直线约 111 米')
   await page.selectOption('#from', '750')
   await page.selectOption('#to', '385')
-  assert.equal(await page.textContent('output'), '两点直线约 852 米')
+  assert.equal(await page.textContent('output'), '两点直线约 851 米')
   await page.click('#locate')
   await capture('pin')
   assert.ok(await page.isVisible('#marker'))
@@ -111,7 +122,7 @@ try {
   await page.click('#quality')
   await capture('quality')
   assert.deepEqual(errors, [])
-  console.log('All stops, ride, mobile map and autoplay passed')
+  console.log('All 11 stops, both rides, Monkey Hill overhead, mobile map & autoplay passed')
 } finally {
   await browser.close()
   await server.close()

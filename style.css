@@ -83,13 +83,15 @@ button:hover {
 #guide,
 #play,
 #ride,
+#swing,
 button.active {
   background: #144f44;
   color: white;
 }
 #guide:hover,
 #play:hover,
-#ride:hover {
+#ride:hover,
+#swing:hover {
   background: #28705c;
 }
 main {
@@ -138,7 +140,8 @@ nav button {
   padding: 0 17px 4px;
   line-height: 36px;
 }
-#ride {
+#ride,
+#swing {
   margin-left: 6px;
   vertical-align: 4px;
 }
@@ -248,15 +251,16 @@ a {
 }
 #map {
   width: min(650px, 96vw);
-  max-height: 94dvh;
+  max-height: 95dvh;
+  padding: 18px 22px;
   overflow: auto;
   border-radius: 18px;
 }
 #chart {
-  margin: 10px 0;
+  margin: 8px 0;
 }
 #chart svg {
-  max-height: 40dvh;
+  max-height: 31dvh;
 }
 #chart g:not([data-stop]) {
   cursor: default;
@@ -294,7 +298,7 @@ output {
   padding: 8px 2px;
 }
 #list button:last-child {
-  grid-column: 1/-1;
+  grid-column: span 2;
 }
 #kind,
 #help {
