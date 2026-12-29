@@ -1,7 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { groundMaterial, pathMaterial } from './surfaces.js'
-import { grain, sky } from './materials.js'
+import { grain, sky, flagstoneTex } from './materials.js'
 import { forest } from './forest.js'
 import { buildArchitecture } from './architecture.js'
 import { borderPlanting, bench, benchSite, isBench } from './garden.js'
@@ -409,9 +409,13 @@ export function build(scene, route) {
     scene.add(m)
     mainGeos.forEach((g) => g.dispose())
   }
+  const flagTex = flagstoneTex()
+  flagTex.repeat.set(1, 1)
   const footMat = new T.MeshStandardMaterial({
-    color: 0xc8c0b3,
-    roughness: 0.92,
+    map: flagTex,
+    bumpMap: flagTex,
+    bumpScale: 0.035,
+    roughness: 0.9,
     side: T.DoubleSide,
     polygonOffset: true,
     polygonOffsetFactor: -1,
@@ -424,10 +428,21 @@ export function build(scene, route) {
   }
   buildStepsMeshes(scene)
 
-  // Place classic park lanterns & benches along the main curated tour route
+  // Warm lantern glass material (dims in spring sun, glows warmly at sunset)
+  const lanternGlassMat = new T.MeshStandardMaterial({
+    color: 0xf6e6c4,
+    emissive: 0xffb357,
+    emissiveIntensity: 0.08,
+    roughness: 0.35,
+  })
+  const lanternGlasses = []
+
+  // Place classic park lanterns & benches along tour route, clearing 12 m around stop viewpoints
+  const nearAnyStop = (x, z, rad = 12) =>
+    stops.some((s) => Math.hypot(x - s.x, z - s.z) < rad)
   const length = route.getLength()
   function frame(m) {
-    const t = ((m % length) + length) % length / length
+    const t = (((m % length) + length) % length) / length
     const p = route.getPointAt(t),
       v = route.getTangentAt(t)
     return (offset) => new V(p.x + offset * v.z, 0, p.z - offset * v.x)
@@ -438,20 +453,74 @@ export function build(scene, route) {
     const angle = Math.atan2(tangent.x, tangent.z)
     for (const side of [-1, 1]) {
       const pLamp = at(side * 2.55)
-      if (j % 44 === (side === 1 ? 18 : 38) && !isInsideMonkeyWall(pLamp.x, pLamp.z)) {
+      if (
+        j % 44 === (side === 1 ? 18 : 38) &&
+        !isInsideMonkeyWall(pLamp.x, pLamp.z) &&
+        !nearAnyStop(pLamp.x, pLamp.z, 12)
+      ) {
         const y = height(pLamp.x, pLamp.z)
         add('pole', 0x343d3a, pLamp.x, y + 1.35, pLamp.z, 0.065, 2.7, 0.065)
         add('pole', 0x333634, pLamp.x, y + 0.29, pLamp.z, 0.136, 0.68, 0.136)
         add('box', 0x323b37, pLamp.x, y + 2.54, pLamp.z, 0.45, 0.075, 0.45)
-        add('box', 0xf1deb7, pLamp.x, y + 2.84, pLamp.z, 0.37, 0.55, 0.37)
+        const lm = new T.Matrix4().compose(
+          new V(pLamp.x, y + 2.84, pLamp.z),
+          new T.Quaternion(),
+          new V(0.37, 0.55, 0.37),
+        )
+        lanternGlasses.push(lm)
         add('roof', 0x314b46, pLamp.x, y + 3.24, pLamp.z, 0.47, 0.3, 0.47)
       }
-      if (benchSite(j, side) && !isInsideMonkeyWall(pLamp.x, pLamp.z)) {
+      if (
+        benchSite(j, side) &&
+        !isInsideMonkeyWall(pLamp.x, pLamp.z) &&
+        !nearAnyStop(pLamp.x, pLamp.z, 11)
+      ) {
         const bp = at(side * 3.15)
         if (!pip(bp.x, bp.z, WATER.pond.pts)) bench(add, bp, angle, side)
       }
     }
   }
+  if (lanternGlasses.length) {
+    const lMesh = new T.InstancedMesh(shapes.box, lanternGlassMat, lanternGlasses.length)
+    lanternGlasses.forEach((m, i) => lMesh.setMatrixAt(i, m))
+    scene.add(lMesh)
+  }
+
+  // Authentic wooden directional signposts at 5 major intersections
+  function signpost(x, z, yaw, lines) {
+    const y = height(x, z)
+    add('pole', 0x473426, x, y + 1.25, z, 0.08, 2.5, 0.08)
+    const c = document.createElement('canvas')
+    c.width = 512
+    c.height = 192
+    const ctx = c.getContext('2d')
+    ctx.fillStyle = '#334d3e'
+    ctx.fillRect(0, 0, 512, 192)
+    ctx.strokeStyle = '#d8c392'
+    ctx.lineWidth = 6
+    ctx.strokeRect(8, 8, 496, 176)
+    ctx.fillStyle = '#fff5dc'
+    ctx.font = 'bold 34px "Noto Sans CJK SC", sans-serif'
+    ctx.textBaseline = 'middle'
+    lines.forEach((line, i) => {
+      ctx.fillText(line, 28, 50 + i * 52)
+    })
+    const tex = new T.CanvasTexture(c)
+    tex.colorSpace = T.SRGBColorSpace
+    const board = new T.Mesh(
+      new T.BoxGeometry(1.45, 0.56, 0.08),
+      new T.MeshStandardMaterial({ map: tex, roughness: 0.72 }),
+    )
+    board.position.set(x, y + 2.05, z)
+    board.rotation.y = yaw
+    board.castShadow = true
+    scene.add(board)
+  }
+  signpost(428, 206, -0.8, ['← 水禽池 · 小熊猫馆', '↑ 猴山 · 樱花大道', '→ 东门出口'])
+  signpost(366, 67, -1.2, ['↑ 猴山（双轮廓实测）', '← 圆通花潮 · 纪念碑', '↓ 水禽池 · 东门'])
+  signpost(158, -12, -0.5, ['↑ 北门樱花长阶', '← 犀牛馆 · 大象馆', '↓ 抗战纪念碑'])
+  signpost(-162, -6, 0.4, ['↑ 高空游览车（42 m）', '← 唐继尧墓 · 孔雀园', '→ 圆通山石牌坊'])
+  signpost(46, -152, 0.1, ['↑ 北门 · 鼓楼路', '↓ 104 m 樱花长阶', '→ 长颈鹿馆 · 犀牛馆'])
 
   // 3. Authentic "圆通樱潮" Cherry Blossom Corridor + Evergreen Woodland
   function tree(x, z, kind, size, near = false) {
@@ -517,7 +586,6 @@ export function build(scene, route) {
         }
       }
     } else if (polyEdgeDist(x, z, ZOO_BOUNDARY) < 55 && rand() < 0.65) {
-      // Soft evergreen screen framing the park perimeter
       tree(x, z, 2, 1.15 + rand() * 1.35, false)
     }
   }
@@ -558,8 +626,8 @@ export function build(scene, route) {
     cliffGeos.forEach((g) => g.dispose())
   }
 
-  // 5. Real-scale Architecture (gates, 3 stone archways, memorials, tomb, pond, 42m wheel, swing, buildings)
-  const { spinWheel, spinSwing, update: updateArch } = buildArchitecture(scene, height)
+  // 5. Real-scale Architecture (gates, 3 stone archways, memorials, tomb, pond, 42m wheel, swing, textured buildings)
+  const { spinWheel, spinSwing, waterMat, update: updateArch } = buildArchitecture(scene, height, wind)
   animations.push(updateArch)
 
   // 6. All Animal Exhibits on exact OSM polygons (including double-contour Monkey Hill)
@@ -588,6 +656,11 @@ export function build(scene, route) {
   return {
     spinWheel,
     spinSwing,
+    setMood(sunsetFactor, sunDir, fogColor, fogDensity) {
+      updateSky.setMood(sunsetFactor, sunDir)
+      if (waterMat) waterMat.setMood(sunsetFactor, sunDir, fogColor, fogDensity)
+      lanternGlassMat.emissiveIntensity = 0.08 + sunsetFactor * 1.45
+    },
     update(time, camera) {
       wind.value = time
       updateSky(camera)

@@ -769,27 +769,43 @@ export function buildAllHabitats(scene) {
     rails: 3,
     spacing: 3.4,
   })
-  // Shallow bathing water pool inside main elephant yard
+  // Terrain-conforming stone-rimmed bathing basin inside main elephant yard
   const [ecX, ecZ] = polyCenter(ENCLOSURES.elephant_main.pts)
-  const pool = put(
+  const pxPool = ecX - 11,
+    pzPool = ecZ + 3
+  const pyPool = height(pxPool, pzPool)
+  const poolFloor = put(
     eleGroup,
-    new T.CylinderGeometry(7.2, 7.6, 0.3, 20),
-    new T.MeshStandardMaterial({ color: 0x5c726b, roughness: 0.22, metalness: 0.1 }),
-    ecX - 10,
-    height(ecX - 10, ecZ + 5) + 0.02,
-    ecZ + 5,
+    new T.CircleGeometry(5.8, 22).rotateX(-Math.PI / 2),
+    new T.MeshStandardMaterial({ color: 0x456160, roughness: 0.14, metalness: 0.12 }),
+    pxPool,
+    pyPool + 0.12,
+    pzPool,
   )
-  pool.castShadow = false
-  // Add rocks around back of yard
+  poolFloor.castShadow = false
+  const rimPts = []
+  for (let i = 0; i < 18; i++) {
+    const a = (i * Math.PI * 2) / 18
+    const bx = pxPool + Math.cos(a) * 5.9,
+      bz = pzPool + Math.sin(a) * 5.9
+    const rk = new T.DodecahedronGeometry(0.65, 1)
+    rk.scale(1.3, 0.55, 1.0)
+    rk.translate(bx, height(bx, bz) + 0.08, bz)
+    rimPts.push(rk)
+  }
+  put(eleGroup, mergeGeometries(rimPts), stoneCurb, 0, 0, 0)
+  rimPts.forEach((g) => g.dispose())
+
+  // Add enrichment rocks & fallen log around back of yard
   for (let i = 0; i < 6; i++) {
     const rx = ecX - 14 + i * 5.2,
       rz = ecZ + 17 + Math.sin(i) * 3
     outcrop(eleGroup, boulderMat, rx, height(rx, rz), rz, 1.9, 1.2 + (i % 3) * 0.4, 1.5, i * 3.1)
   }
   const elePoses = [
-    [ecX - 2, ecZ - 9.5, 0.2, 1.0],
-    [ecX + 5.8, ecZ - 7.8, -0.35, 0.96],
-    [ecX + 1.8, ecZ - 3.6, 0.5, 0.65], // calf
+    [ecX - 5.5, ecZ - 9.0, 0.35, 1.0],
+    [ecX + 4.8, ecZ - 8.2, -0.3, 0.96],
+    [ecX - 0.5, ecZ - 4.2, 0.4, 0.66], // calf
   ]
   for (const [x, z, yaw, sc] of elePoses) {
     const g = group(eleGroup, x, height(x, z) + 0.04, z)

@@ -15,10 +15,11 @@ const out = resolve(process.env.FRAMES || '/tmp/yt-film')
 const width = Number(process.env.WIDTH || 960)
 const fps = Number(process.env.FPS || 5)
 const shots = [
-  ['east', 2.5],
-  ['monkey', 5],
-  ['sakura', 4],
-  ['hill', 2.5],
+  ['east', 2.0],
+  ['pond', 2.5],
+  ['monkey', 4.5],
+  ['sakura', 3.5],
+  ['memorial', 2.0],
   ['wheel', 3.5],
   ['tomb', 2.5],
   ['elephant', 2.5],
@@ -31,6 +32,8 @@ window.drawSample=(id,part,duration)=>{
   if(index!==n||part===0) jump(n)
   let s=stops[index],t=part*duration
   time=t+2
+  const isSunset=id==='pond'||id==='rhino'
+  if(sunset!==isSunset){sunset=isSunset;applyMood()}
   angle=id==='wheel'?(1.45+part*.65):t*.14
   swingAngle=t*1.1
   const p=new V(s.x,0,s.z)
@@ -49,30 +52,34 @@ window.drawSample=(id,part,duration)=>{
     p.set(mx+Math.sin(a)*r,deck+42-part*35,mz+Math.cos(a)*r)
     target.set(mx,deck+1.1,mz)
   }else if(id==='wheel'){
-    // Panoramic climb from the 42 m Ferris Wheel gondola
+    // Unobstructed panoramic climb from the 42 m Ferris Wheel gondola
     const car=spinWheel(angle)
-    p.copy(car)
-    target.copy(p).add(new V(18,-Math.min(10,(p.y-LEVELS.ferris)*.26),-8+part*6))
+    p.copy(car.pos)
+    target.copy(car.pos).addScaledVector(car.lookDir,40).add(new V(0,-8,0))
   }else{
     const vector=p.clone().sub(target)
-    const turn=(part-.5)*(id==='rhino'?.36:.2)
+    const turn=(part-.5)*(id==='rhino'?.32:id==='pond'?.26:.18)
     vector.applyAxisAngle(new V(0,1,0),turn)
-    p.copy(target).addScaledVector(vector,1.08-part*.12)
-    target.y=height(target.x,target.z)+(s.lookH??2)
-    p.y=height(p.x,p.z)+(id==='tomb'?2.6:1.78)
+    p.copy(target).addScaledVector(vector,1.08-part*.1)
+    target.y=height(target.x,target.z)+(id==='memorial'?5.8:(s.lookH??2))
+    p.y=height(p.x,p.z)+(id==='tomb'?2.6:id==='elephant'?2.08:id==='memorial'?1.88:1.78)
   }
+  const wantFar=id==='wheel'?440:260
+  if(camera.far!==wantFar){camera.far=wantFar;camera.updateProjectionMatrix()}
   if(id!=='wheel') spinWheel(angle)
   spinSwing(swingAngle,1)
-  camera.position.copy(p);camera.lookAt(target);updateScene(time,camera)
-  if(part===0||id==='wheel'||id==='sakura'){
+  camera.position.copy(p);camera.lookAt(target)
+  scene.fog.density=id==='wheel'?.0020:id==='monkey'?.003:.0078
+  setSceneMood(isSunset?1:0,sunOffset,scene.fog.color,scene.fog.density)
+  updateScene(time,camera)
+  if(part===0||id==='wheel'||id==='sakura'||id==='pond'){
     const c=id==='monkey'?new V(...MONKEY_INFO.center):p
-    sun.position.copy(c).add(new V(42,62,-26))
+    sun.position.copy(c).add(sunOffset)
     sun.target.position.copy(c)
     renderer.shadowMap.needsUpdate=true
   }
   petals.visible=id==='sakura'||id==='rhino'
   if(petals.visible){fall(time);petals.instanceMatrix.needsUpdate=true}
-  scene.fog.density=id==='wheel'?.0028:id==='monkey'?.003:.008
   renderer.render(scene,camera)
   return canvas.toDataURL('image/jpeg',.92).split(',')[1]
 }

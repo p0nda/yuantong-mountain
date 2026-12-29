@@ -20,19 +20,20 @@ const out = resolve(process.env.FRAMES || '/tmp/yt-film')
 const sourceFps = Number(process.env.FPS || 5),
   fps = 25
 const clips = [
-  ['east', 2.5, '东门（正门）', 'OSM 实测检票口与正门牌坊（way/1568685088）'],
+  ['east', 2.0, '东门（正门）', 'OSM 实测正门牌坊与青石铺装（春日晴空 / 西山天际线）'],
+  ['pond', 2.5, '水禽池 · 黄昏光影', '动态波纹水色着色器 · 芦苇小岛与曲颈天鹅（可切换春日/黄昏）'],
   [
     'monkey',
-    5,
+    4.5,
     '猴山 · 双轮廓实测',
-    `挡墙 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m · 岩体 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m · 隔离沟 ${MONKEY_HILL.metrics.moatMin}–${MONKEY_HILL.metrics.moatMax} m`,
+    `挡墙 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m · 岩体 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m · 坡顶青瓦周边建筑`,
   ],
-  ['sakura', 4, '圆通花潮 · 樱花大道', '真实道路网络叠加 200×100 m 赏花景观带与落樱'],
-  ['hill', 2.5, '圆通山石牌坊与螺峰阁', 'OSM 三座 6.5 m 石牌坊群与传统双檐亭阁'],
-  ['wheel', 3.5, '42 米高空游览车', 'OSM 实测高度 42 m / 容量 112 人 · 登舱俯瞰全园'],
-  ['tomb', 2.5, '唐继尧墓', 'OSM 实测直径 20.2 m / 高 5.8 m 青石圆丘'],
-  ['elephant', 2.5, '亚洲象馆', 'OSM 实测主展区 3,237 ㎡ · 多头动态亚洲象'],
-  ['rhino', 2.5, '犀牛馆与北门方向', 'OSM 实测 1,316 ㎡ 仿木护栏展区 · 实景卧犀'],
+  ['sakura', 3.5, '圆通花潮 · 樱花大道', '青石板林荫步道叠加 200×100 m 赏花带与动态落樱'],
+  ['memorial', 2.0, '抗战阵亡将士纪念碑', '四面垂直碑刻金字 · 灰缝砌体方尖碑与石栏台基'],
+  ['wheel', 3.5, '42 米高空游览车', 'OSM 实测高度 42 m / 容量 112 人 · 朝外无遮挡全景视角'],
+  ['tomb', 2.5, '唐继尧墓', 'OSM 实测直径 20.2 m 青石砌体圆丘 · 四道石箍与碑亭'],
+  ['elephant', 2.5, '亚洲象馆', 'OSM 实测主展区 3,237 ㎡ · 云南三开间象舍与石砌水池'],
+  ['rhino', 2.5, '犀牛馆 · 暮色收尾', 'OSM 实测 1,316 ㎡ 仿木护栏展区 · 黄昏实景卧犀与樱林'],
 ]
 const intro = 5,
   seconds = intro + clips.reduce((sum, c) => sum + c[1], 0)

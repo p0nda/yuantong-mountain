@@ -78,15 +78,15 @@ export function mapSvg(route) {
  </g>
  <g fill="#314e44" font-size="18" stroke="#e7efe5" stroke-width="4.5" paint-order="stroke">
   <text x="-385" y="-4">孔雀园</text>
-  <text x="-288" y="-175">大象馆</text>
+  <text x="-245" y="-176">大象馆</text>
   <text x="-208" y="-30">游乐园</text>
   <text x="-284" y="45">唐继尧墓</text>
   <text x="-76" y="-134">猛兽区</text>
   <text x="128" y="-128">长颈鹿馆</text>
   <text x="58" y="-92">犀牛馆</text>
-  <text x="148" y="-24">圆通花潮</text>
+  <text x="184" y="-30">圆通花潮</text>
   <text x="355" y="25">猴山</text>
-  <text x="328" y="198">水禽池</text>
+  <text x="274" y="196">水禽池</text>
   <text x="415" y="275">东门</text>
   <text x="20" y="-190">北门</text>
   <text x="372" y="128">明城墙</text>

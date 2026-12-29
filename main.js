@@ -2,6 +2,7 @@ import * as T from 'three'
 import { parkSound } from './sound.js'
 import { MONKEY_INFO } from './monkey.js'
 import { mapSvg, measurements, inspectPoints, studyRuler } from './guide.js'
+import { parkEnvironment } from './materials.js'
 import { stops, walkStops, circuit, height, rawElevation, LEVELS } from './park.js'
 import { build } from './scenery.js'
 
@@ -25,11 +26,15 @@ renderer.toneMapping = T.NeutralToneMapping
 renderer.toneMappingExposure = 1.24
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.065, 950)
+scene.environment = parkEnvironment(renderer)
+scene.environmentIntensity = 0.55
 scene.background = new T.Color(0xb5e3f2)
 scene.fog = new T.FogExp2(0xe5e9e6, 0.0065)
 const shadowOrigin = new V(1e4, 1e4, 1e4)
+const sunOffset = new V(42, 62, -26)
 const sun = new T.DirectionalLight(0xffead0, 3.85)
-scene.add(new T.HemisphereLight(0xe2edff, 0xe4c3ab, 1.96), sun, sun.target)
+const hemi = new T.HemisphereLight(0xe2edff, 0xe4c3ab, 1.96)
+scene.add(hemi, sun, sun.target)
 sun.castShadow = true
 Object.assign(sun.shadow.camera, {
   left: -30,
@@ -45,6 +50,7 @@ sun.shadow.normalBias = 0.03
 sun.shadow.bias = -0.0003
 renderer.shadowMap.type = T.PCFSoftShadowMap
 
+let sunset = false
 let high = !/swiftshader|llvmpipe/i.test(
   renderer
     .getContext()
@@ -53,10 +59,26 @@ let high = !/swiftshader|llvmpipe/i.test(
         ?.UNMASKED_RENDERER_WEBGL || 7937,
     ),
 )
+function applyMood() {
+  const f = sunset ? 1 : 0
+  sunOffset.set(sunset ? -58 : 42, sunset ? 16 : 62, sunset ? -24 : -26)
+  sun.color.setHex(sunset ? 0xffa85c : 0xffead0)
+  sun.intensity = sunset ? 3.25 : 3.85
+  hemi.color.setHex(sunset ? 0xffb38a : 0xe2edff)
+  hemi.groundColor.setHex(sunset ? 0x6a4f44 : 0xe4c3ab)
+  hemi.intensity = sunset ? 1.15 : 1.96
+  scene.fog.color.setHex(sunset ? 0xeab08a : 0xe5e9e6)
+  scene.background.setHex(sunset ? 0xe69f78 : 0xb5e3f2)
+  renderer.toneMappingExposure = sunset ? 1.18 : 1.24
+  $('#mood').textContent = '光影 · ' + (sunset ? '黄昏' : '春日')
+  shadowOrigin.set(1e4, 1e4, 1e4)
+  if (typeof setSceneMood === 'function')
+    setSceneMood(f, sunOffset, scene.fog.color, scene.fog.density)
+}
 function resize() {
   const ratio = Math.min(devicePixelRatio, high ? 2 : 1)
-  camera.far = high ? 380 : 145
-  scene.fog.density = high ? 0.0052 : 0.0115
+  camera.far = high ? 420 : 155
+  scene.fog.density = high ? 0.0048 : 0.0108
   renderer.setPixelRatio(ratio)
   renderer.setSize(innerWidth, innerHeight, false)
   renderer.shadowMap.enabled = true
@@ -72,6 +94,10 @@ function resize() {
 $('#quality').onclick = () => {
   high = !high
   resize()
+}
+$('#mood').onclick = () => {
+  sunset = !sunset
+  applyMood()
 }
 window.onresize = resize
 resize()
@@ -94,8 +120,9 @@ for (const s of walkStops) {
 const ready = new Promise((resolve) => {
   T.DefaultLoadingManager.onLoad = resolve
 })
-const { spinWheel, spinSwing, update: updateScene } = build(scene, route)
+const { spinWheel, spinSwing, setMood: setSceneMood, update: updateScene } = build(scene, route)
 await ready
+applyMood()
 
 const petals = new T.InstancedMesh(
   new T.SphereGeometry(1, 5, 3),
@@ -129,7 +156,7 @@ let lastDisplay = ''
 let distance = 0,
   yaw = 0,
   auto = false,
-  ride = null, // null | 'wheel' | 'swing'
+  ride = null,
   angle = 0,
   swingAngle = 0,
   index = 0,
@@ -206,7 +233,7 @@ function update() {
   const atWheel = s.id === 'wheel' && nearStop(s, 24)
   const pos = route.getPointAt(distance / length)
   const alt = Math.round(rawElevation(pos.x, pos.z))
-  const display = [index, ride, overhead, pin?.row, atMonkey, atWheel, alt].join()
+  const display = [index, ride, overhead, pin?.row, atMonkey, atWheel, alt, sunset].join()
   if (display === lastDisplay) return
   lastDisplay = display
   $('#back').hidden = !pin
@@ -243,7 +270,7 @@ function update() {
       ? `实测挡墙 ${MONKEY_INFO.wallLen}×${MONKEY_INFO.wallWid} m · 岩体 ${MONKEY_INFO.rockLen}×${MONKEY_INFO.rockWid} m`
       : ride
         ? '左右拖动环顾　·　按 Esc 下车'
-        : '上下拖动或滚轮前行　·　左右拖动环顾'
+        : 'WASD / 方向键 / 滚轮漫游　·　拖动环顾'
   Array.from(list.children).forEach((b, i) =>
     b.classList.toggle('active', index === i),
   )
@@ -361,13 +388,18 @@ window.onkeydown = (e) => {
     jump(index)
     return
   }
-  if (e.key.startsWith('Arrow')) {
+  if (e.code === 'Space' && !ride && !overhead) {
     e.preventDefault()
-    keys.add(e.key)
+    $('#play').click()
+    return
+  }
+  if (e.key.startsWith('Arrow') || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+    if (e.key.startsWith('Arrow')) e.preventDefault()
+    keys.add(e.code)
     play(false)
   }
 }
-window.onkeyup = (e) => keys.delete(e.key)
+window.onkeyup = (e) => keys.delete(e.code)
 window.onblur = () => keys.clear()
 
 function fromHash() {
@@ -404,17 +436,19 @@ function tick(now) {
     requestAnimationFrame(tick)
     return
   }
+  const boost = keys.has('ShiftLeft') || keys.has('ShiftRight') ? 2.4 : 1.0
   if (auto) move(dt * 3.0)
-  if (keys.has('ArrowUp')) move(dt * 2.2)
-  if (keys.has('ArrowDown')) move(-dt * 2.2)
-  yaw += dt * 1.7 * (keys.has('ArrowLeft') - keys.has('ArrowRight'))
+  if (keys.has('ArrowUp') || keys.has('KeyW')) move(dt * 2.4 * boost)
+  if (keys.has('ArrowDown') || keys.has('KeyS')) move(-dt * 2.4 * boost)
+  yaw += dt * 1.7 * ((keys.has('ArrowLeft') || keys.has('KeyA')) - (keys.has('ArrowRight') || keys.has('KeyD')))
   angle += dt * (ride === 'wheel' ? (fast ? 0.36 : 0.16) : 0.08)
   swingAngle += dt * (ride === 'swing' ? (fast ? 1.9 : 1.05) : 0.65)
 
   if (overhead) yaw = 0
   const s = stops[index]
   const p = route.getPointAt(distance / length)
-  p.y = height(p.x, p.z) + 1.72
+  const eyeH = s.id === 'elephant' && focus ? 2.08 : s.id === 'memorial' && focus ? 1.88 : 1.72
+  p.y = height(p.x, p.z) + eyeH
   const target = route.getPointAt(((distance + 10) % length) / length)
   target.y = height(target.x, target.z) + 1.72
   const near = Math.min(
@@ -423,7 +457,8 @@ function tick(now) {
   )
   if (focus || (auto && near < 20 && s.id !== 'sakura')) {
     const [x, z] = s.look
-    const aim = new V(x, height(x, z) + (s.lookH ?? 1.8), z)
+    const aimH = s.id === 'memorial' ? 6.0 : s.lookH ?? 1.8
+    const aim = new V(x, height(x, z) + aimH, z)
     target.lerp(aim, focus ? 1 : 1 - T.MathUtils.smoothstep(near, 3, 20))
   }
   const planView = !!s.isMonkey && overhead
@@ -432,7 +467,13 @@ function tick(now) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
   }
-  scene.fog.density = planView ? 0.0025 : ride === 'wheel' ? 0.0028 : high ? 0.0052 : 0.0115
+  const wantFar = ride === 'wheel' ? 440 : high ? 420 : 155
+  if (camera.far !== wantFar) {
+    camera.far = wantFar
+    camera.updateProjectionMatrix()
+  }
+  scene.fog.density = planView ? 0.0025 : ride === 'wheel' ? 0.0020 : high ? 0.0048 : 0.0108
+  setSceneMood(sunset ? 1 : 0, sunOffset, scene.fog.color, scene.fog.density)
   if (planView) {
     const [mx, mz] = MONKEY_INFO.center
     p.set(mx, LEVELS.monkeyDeck + 58, mz + 4)
@@ -446,10 +487,8 @@ function tick(now) {
   const car = spinWheel(angle)
   const chair = spinSwing(swingAngle, ride === 'swing' && fast ? 1.45 : 1.0)
   if (ride === 'wheel') {
-    p.copy(car)
-    target
-      .copy(p)
-      .add(new V(12, -Math.min(8, (p.y - LEVELS.ferris) * 0.25), -6))
+    p.copy(car.pos)
+    target.copy(car.pos).addScaledVector(car.lookDir, 40).add(new V(0, -8, 0))
     update()
   } else if (ride === 'swing') {
     p.copy(chair.pos)
@@ -487,7 +526,7 @@ function tick(now) {
     renderer.shadowMap.needsUpdate
   ) {
     shadowOrigin.copy(centre)
-    sun.position.copy(centre).add(new V(42, 62, -26))
+    sun.position.copy(centre).add(sunOffset)
     sun.target.position.copy(centre)
     renderer.shadowMap.needsUpdate = true
   }

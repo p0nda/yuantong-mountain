@@ -270,11 +270,12 @@ function grotto(root, sand) {
       0.08 * Math.sin(z * 2.5 + 1.4 * x) +
       0.1 * Math.cos(x * 3.8 + y * 1.4) +
       0.06 * Math.sin(y * 16 + x)
-    const strata = 0.05 * Math.sin(y * 7.5 + 0.4 * x)
+    const strata = 0.075 * Math.sin(y * 7.8 + 0.45 * x) + 0.035 * Math.cos(y * 14.5 - z * 0.5)
     const value =
-      (0.71 + 0.15 * Math.max(0, y / summit) + vein + strata) *
-      Math.max(0.14, 1 - blocked * 0.17)
-    colors.push(value * 0.89, value * 0.93, value * 1.0)
+      (0.70 + 0.17 * Math.max(0, y / summit) + vein + strata) *
+      Math.max(0.14, 1 - blocked * 0.18)
+    const moss = Math.max(0, -z * 0.03 + 0.18) * Math.max(0, 1 - y / 2.2) * 0.14
+    colors.push(value * (0.90 - moss * 0.35), value * (0.93 + moss * 0.25), value * (0.99 - moss * 0.45))
   }
   for (const [k, a, n] of [
     ['position', verts, 3],

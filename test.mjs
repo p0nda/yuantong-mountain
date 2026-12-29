@@ -119,10 +119,17 @@ try {
     () => parseFloat(document.querySelector('i').style.width) > 0,
   )
   await page.click('#play')
+  await page.click('#mood')
+  assert.equal(await page.textContent('#mood'), '光影 · 黄昏')
+  await page.click('#guide')
+  await page.click('#list button:nth-child(2)')
+  await capture('sunset')
+  await page.click('#mood')
+  assert.equal(await page.textContent('#mood'), '光影 · 春日')
   await page.click('#quality')
   await capture('quality')
   assert.deepEqual(errors, [])
-  console.log('All 11 stops, both rides, Monkey Hill overhead, mobile map & autoplay passed')
+  console.log('All 11 stops, both rides, mood toggle, Monkey Hill overhead, mobile map & autoplay passed')
 } finally {
   await browser.close()
   await server.close()
