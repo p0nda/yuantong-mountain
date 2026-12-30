@@ -1,6 +1,6 @@
 // Source keys = 五华区2.xlsx row numbers (GCJ-02, Sept 2022).
 // Converted to WGS-84 via exact iterative inverse GCJ-02 transform to match OSM.
-// See research/README.md for datum verification (1.77 m residual vs OSM memorial).
+// See research/README.md for datum verification (1.75 m residual vs OSM memorial).
 import { ORIGIN } from './park-data.js'
 
 export const origin = ORIGIN

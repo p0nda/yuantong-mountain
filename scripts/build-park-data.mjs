@@ -446,7 +446,10 @@ const MONKEY_HILL = {
     rockWid: round1(rockDims.width),
     rockArea: Math.round(rockDims.area),
     moatMin: round1(moatDists[0]),
-    moatMedian: round1(moatDists[Math.floor(moatDists.length / 2)]),
+    moatMedian: round1(
+      (moatDists[Math.floor((moatDists.length - 1) / 2)] +
+        moatDists[Math.floor(moatDists.length / 2)]) / 2,
+    ),
     moatMax: round1(moatDists.at(-1)),
     axisDeg: round1(wallDims.axisDeg),
     axisRad: Number(wallDims.axisRad.toFixed(4)),
@@ -759,17 +762,17 @@ const stopSpecs = [
   {
     id: 'east',
     name: '东门（正门）',
-    category: '入口 · OSM实测',
+    category: '入口 · 地图定位',
     anchor: [440.8, 210.6],
     look: r2(MONUMENTS.gates.east_entry.center),
     lookH: 3.4,
     reference: true,
-    note: '昆明动物园东门正门与检票口（way/1568685088）',
+    note: '东门内侧检票棚（way/1568685088）',
   },
   {
     id: 'pond',
     name: '水禽池',
-    category: '水域 · OSM实测',
+    category: '水域 · 地图定位',
     anchor: [356.8, 143.9],
     look: r2(centroid(WATER.pond.pts)),
     lookH: 0.4,
@@ -785,7 +788,7 @@ const stopSpecs = [
     lookH: 1.8,
     reference: true,
     isMonkey: true,
-    note: `实测挡墙约 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m，岩体约 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m`,
+    note: `地图挡墙约 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m，岩体约 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m`,
   },
   {
     id: 'sakura',
@@ -800,7 +803,7 @@ const stopSpecs = [
   {
     id: 'memorial',
     name: '抗战纪念碑',
-    category: '纪念地 · OSM实测',
+    category: '纪念地 · 地图定位',
     anchor: [168.8, 56.2],
     look: MONUMENTS.dianxi.center,
     lookH: 5.0,
@@ -830,7 +833,7 @@ const stopSpecs = [
   {
     id: 'tomb',
     name: '唐继尧墓',
-    category: '文物 · OSM实测',
+    category: '文物 · 地图定位',
     anchor: [-254.8, 1.3],
     look: MONUMENTS.tomb.center,
     lookH: 2.8,
@@ -860,7 +863,7 @@ const stopSpecs = [
   {
     id: 'gate',
     name: '北门樱花长阶',
-    category: '入口 · OSM实测',
+    category: '入口 · 地图定位',
     anchor: [52.0, -161.9],
     look: MONUMENTS.gates.north.pos,
     lookH: 3.4,

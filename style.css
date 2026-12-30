@@ -336,7 +336,7 @@ button {
 #chart svg.picking [data-stop] {
   display: none;
 }
-#chart svg.picking circle[fill='#387864'] {
+#chart svg.picking circle[fill='#2c7a62'] {
   r: 10px;
   cursor: crosshair;
 }
@@ -454,5 +454,67 @@ button {
   }
   .studying main #help {
     max-width: 92vw;
+  }
+}
+#binoculars {
+  padding: 10px 17px;
+  margin: 6px 3px;
+  font-weight: 500;
+}
+#binoculars[aria-pressed='true'] {
+  background: #19594c;
+  color: ivory;
+}
+.observing section,
+.observing nav,
+.observing #vantage {
+  display: none !important;
+}
+@media (max-width: 740px) {
+  #binoculars,
+  #vantage {
+    padding: 10px 12px;
+    margin: 3px 2px;
+  }
+  main:has(#binoculars:not([hidden])) nav {
+    display: flex !important;
+    width: fit-content;
+    margin: 4px auto;
+  }
+  .observing main:has(#binoculars:not([hidden])) nav {
+    display: none !important;
+  }
+}
+
+#lens:not([hidden]) {
+  display: inline-flex;
+  background: #123a32da;
+  border-radius: 32px;
+  padding: 4px;
+  gap: 5px;
+  vertical-align: middle;
+  align-items: center;
+}
+#lens button {
+  height: 36px;
+  min-width: 36px;
+  padding: 0 10px;
+  font-size: 16px;
+}
+#lens button:disabled {
+  opacity: 0.5;
+}
+#lens #subject {
+  font-size: 13px;
+}
+#magnification {
+  width: 46px;
+  font-size: 14px;
+  font-variant-numeric: tabular-nums;
+}
+@media (max-width: 420px) {
+  .observing #binoculars {
+    display: block;
+    margin: 4px auto;
   }
 }

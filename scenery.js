@@ -1,3 +1,4 @@
+import { buildCity } from './city.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { groundMaterial, pathMaterial } from './surfaces.js'
@@ -5,12 +6,7 @@ import { grain, sky, flagstoneTex } from './materials.js'
 import { forest } from './forest.js'
 import { buildArchitecture } from './architecture.js'
 import { borderPlanting, bench, benchSite, isBench } from './garden.js'
-import {
-  stops,
-  height,
-  pip,
-  polyEdgeDist,
-} from './park.js'
+import { stops, height, pip, polyEdgeDist } from './park.js'
 import {
   ZOO_BOUNDARY,
   MONKEY_HILL,
@@ -41,9 +37,15 @@ function buildClearanceGrid() {
   const N = 256
   const blocked = new Uint8Array(N * N)
   const toIx = (x) =>
-    Math.max(0, Math.min(N - 1, Math.floor(((x - X_MIN) / (X_MAX - X_MIN)) * N)))
+    Math.max(
+      0,
+      Math.min(N - 1, Math.floor(((x - X_MIN) / (X_MAX - X_MIN)) * N)),
+    )
   const toIz = (z) =>
-    Math.max(0, Math.min(N - 1, Math.floor(((z - Z_MIN) / (Z_MAX - Z_MIN)) * N)))
+    Math.max(
+      0,
+      Math.min(N - 1, Math.floor(((z - Z_MIN) / (Z_MAX - Z_MIN)) * N)),
+    )
   const cellX = (i) => X_MIN + ((i + 0.5) / N) * (X_MAX - X_MIN)
   const cellZ = (j) => Z_MIN + ((j + 0.5) / N) * (Z_MAX - Z_MIN)
 
@@ -105,7 +107,10 @@ function buildClearanceGrid() {
       const z = cellZ(j)
       for (let i = i0; i <= i1; i++) {
         const x = cellX(i)
-        if (pip(x, z, poly) || (margin > 0 && polyEdgeDist(x, z, poly) < margin))
+        if (
+          pip(x, z, poly) ||
+          (margin > 0 && polyEdgeDist(x, z, poly) < margin)
+        )
           blocked[j * N + i] = 1
       }
     }
@@ -142,7 +147,8 @@ function buildClearanceGrid() {
   markDisc(...MONUMENTS.dianxi.center, 10)
   markDisc(...MONUMENTS.burmese.pos, 6)
   for (const pf of MONUMENTS.paifangs) markDisc(...pf.pos, 7.5)
-  for (const pv of MONUMENTS.pavilions) markDisc(...pv.center, pv.size * 0.65 + 2.5)
+  for (const pv of MONUMENTS.pavilions)
+    markDisc(...pv.center, pv.size * 0.65 + 2.5)
   markDisc(...MONUMENTS.gates.east_entry.center, 15)
   markDisc(...MONUMENTS.gates.north.pos, 10.5)
   // 7. Amusement Park ride pads
@@ -152,7 +158,13 @@ function buildClearanceGrid() {
   // 8. Sightline corridors from stop viewpoints to targets
   for (const s of stops) {
     if (s.id === 'sakura') continue
-    markSeg(s.x, s.z, s.look[0], s.look[1], ['east', 'wheel', 'hill'].includes(s.id) ? 8.0 : 4.6)
+    markSeg(
+      s.x,
+      s.z,
+      s.look[0],
+      s.look[1],
+      ['east', 'wheel', 'hill'].includes(s.id) ? 8.0 : 4.6,
+    )
   }
 
   return (x, z) => {
@@ -201,7 +213,10 @@ function ribbonGeo(pts, width, yOffset, uvAlong = 4, uvAcross = 5.1) {
       const px = cx + nx * half * side
       const pz = cz + nz * half * side
       pos.push(px, height(px, pz) + yOffset, pz)
-      uv.push((side === 1 ? width / uvAcross : 0) + 0.5 - width / (2 * uvAcross), dist / uvAlong)
+      uv.push(
+        (side === 1 ? width / uvAcross : 0) + 0.5 - width / (2 * uvAcross),
+        dist / uvAlong,
+      )
     }
     if (i < n - 1) {
       const k = i * 2
@@ -249,11 +264,21 @@ function buildStepsMeshes(scene) {
       }
       // Side iron handrails
       for (const side of [-1, 1]) {
-        const A = new V(ax + nx * half * side, height(ax + nx * half * side, az + nz * half * side) + 0.92, az + nz * half * side)
-        const B = new V(bx + nx * half * side, height(bx + nx * half * side, bz + nz * half * side) + 0.92, bz + nz * half * side)
+        const A = new V(
+          ax + nx * half * side,
+          height(ax + nx * half * side, az + nz * half * side) + 0.92,
+          az + nz * half * side,
+        )
+        const B = new V(
+          bx + nx * half * side,
+          height(bx + nx * half * side, bz + nz * half * side) + 0.92,
+          bz + nz * half * side,
+        )
         const dir = B.clone().sub(A)
         const rl = new T.CylinderGeometry(0.04, 0.04, dir.length() + 0.05, 6)
-        rl.applyQuaternion(new T.Quaternion().setFromUnitVectors(up, dir.normalize()))
+        rl.applyQuaternion(
+          new T.Quaternion().setFromUnitVectors(up, dir.normalize()),
+        )
         const mid = A.clone().lerp(B, 0.5)
         rl.translate(mid.x, mid.y, mid.z)
         railGeos.push(rl)
@@ -282,7 +307,11 @@ function buildStepsMeshes(scene) {
   if (railGeos.length) {
     const rm = new T.Mesh(
       mergeGeometries(railGeos),
-      new T.MeshStandardMaterial({ color: 0x313e3b, metalness: 0.5, roughness: 0.5 }),
+      new T.MeshStandardMaterial({
+        color: 0x313e3b,
+        metalness: 0.5,
+        roughness: 0.5,
+      }),
     )
     rm.castShadow = true
     scene.add(rm)
@@ -329,13 +358,26 @@ export function build(scene, route) {
     GRID_NZ,
   ).rotateX(-Math.PI / 2)
   ground.translate((X_MIN + X_MAX) * 0.5, 0, (Z_MIN + Z_MAX) * 0.5)
+  // Concentrate vertices under the narrow moat, so a triangle cannot bridge
+  // the outer walk and the rocks. Keep distant terrain at its original cost.
+  const [mx, mz] = MONKEY_HILL.center
+  function refine(v, c) {
+    const d = Math.abs(v - c)
+    if (d > 102) return v
+    return (
+      c +
+      Math.sign(v - c) * (d < 72 ? d * 0.39 : 28.08 + ((d - 72) * 73.92) / 30)
+    )
+  }
   const pos = ground.attributes.position
   const colors = []
   for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i),
-      z = pos.getZ(i)
+    const x = refine(pos.getX(i), mx),
+      z = refine(pos.getZ(i), mz)
     const y = height(x, z)
-    pos.setY(i, y)
+    // Recess the coarse terrain below the constructed plaza and its steps.
+    const forecourt = z > 315 && z < 349 && Math.abs(x - 444) < 19.8
+    pos.setXYZ(i, x, forecourt ? Math.min(y, 11.9) : y, z)
     const insidePark = pip(x, z, ZOO_BOUNDARY)
     const inForest = pip(x, z, FOREST_ZONE)
     const nearRock =
@@ -344,7 +386,8 @@ export function build(scene, route) {
     const sx = height(x + 3, z) - height(x - 3, z)
     const sz = height(x, z + 3) - height(x, z - 3)
     const slope = Math.hypot(sx, sz) / 6
-    const n = 0.88 + 0.08 * Math.sin(x * 0.14) * Math.cos(z * 0.12) + rand() * 0.09
+    const n =
+      0.88 + 0.08 * Math.sin(x * 0.14) * Math.cos(z * 0.12) + rand() * 0.09
     if (nearRock || slope > 0.42) {
       // Exposed Kunming karst limestone tint
       colors.push(0.56 * n, 0.55 * n, 0.51 * n)
@@ -367,7 +410,14 @@ export function build(scene, route) {
     const cx = ids.reduce((v, j) => v + pos.getX(j), 0) / 3
     const cz = ids.reduce((v, j) => v + pos.getZ(j), 0) / 3
     // Excavate Monkey Hill moat & wall pit completely so 3.4 m moat has zero terrain overlap
-    if (!isInsideMonkeyWall(cx, cz)) faces.push(...ids)
+    if (
+      Math.abs(cx - mx) < 28 &&
+      Math.abs(cz - mz) < 28 &&
+      (isInsideMonkeyWall(cx, cz) ||
+        ids.some((j) => isInsideMonkeyWall(pos.getX(j), pos.getZ(j))))
+    )
+      continue
+    faces.push(...ids)
   }
   ground.setIndex(faces)
   ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
@@ -376,6 +426,7 @@ export function build(scene, route) {
   land.receiveShadow = true
   scene.add(land)
 
+  buildCity(scene)
   const updateSky = sky(scene)
   const wind = { value: 0 }
   const trees = forest(scene, wind)
@@ -396,7 +447,9 @@ export function build(scene, route) {
   const mainGeos = [],
     footGeos = []
   for (const p of PATHS) {
-    if (p.kind === 'main') mainGeos.push(ribbonGeo(p.pts, p.width, 0.09, 4, 5.1))
+    if (p.id === 37277942) continue // paved forecourt
+    if (p.kind === 'main')
+      mainGeos.push(ribbonGeo(p.pts, p.width, 0.09, 4, 5.1))
     else if (p.kind === 'footway')
       footGeos.push(ribbonGeo(p.pts, p.width, 0.08, 3.6, 3.6))
   }
@@ -449,6 +502,7 @@ export function build(scene, route) {
   }
   for (let j = 0, n = Math.ceil(length); j <= n; j += 1) {
     const at = frame((j * length) / n)
+    if (at(0).z > 296) continue
     const tangent = route.getTangentAt(j / n)
     const angle = Math.atan2(tangent.x, tangent.z)
     for (const side of [-1, 1]) {
@@ -481,7 +535,11 @@ export function build(scene, route) {
     }
   }
   if (lanternGlasses.length) {
-    const lMesh = new T.InstancedMesh(shapes.box, lanternGlassMat, lanternGlasses.length)
+    const lMesh = new T.InstancedMesh(
+      shapes.box,
+      lanternGlassMat,
+      lanternGlasses.length,
+    )
     lanternGlasses.forEach((m, i) => lMesh.setMatrixAt(i, m))
     scene.add(lMesh)
   }
@@ -516,11 +574,31 @@ export function build(scene, route) {
     board.castShadow = true
     scene.add(board)
   }
-  signpost(428, 206, -0.8, ['← 水禽池 · 小熊猫馆', '↑ 猴山 · 樱花大道', '→ 东门出口'])
-  signpost(366, 67, -1.2, ['↑ 猴山（双轮廓实测）', '← 圆通花潮 · 纪念碑', '↓ 水禽池 · 东门'])
-  signpost(158, -12, -0.5, ['↑ 北门樱花长阶', '← 犀牛馆 · 大象馆', '↓ 抗战纪念碑'])
-  signpost(-162, -6, 0.4, ['↑ 高空游览车（42 m）', '← 唐继尧墓 · 孔雀园', '→ 圆通山石牌坊'])
-  signpost(46, -152, 0.1, ['↑ 北门 · 鼓楼路', '↓ 104 m 樱花长阶', '→ 长颈鹿馆 · 犀牛馆'])
+  signpost(428, 206, -0.8, [
+    '← 水禽池 · 小熊猫馆',
+    '↑ 猴山 · 樱花大道',
+    '→ 东门出口',
+  ])
+  signpost(366, 67, -1.2, [
+    '↑ 猴山 · 猴馆',
+    '← 圆通花潮 · 纪念碑',
+    '↓ 水禽池 · 东门',
+  ])
+  signpost(158, -12, -0.5, [
+    '↑ 北门樱花长阶',
+    '← 犀牛馆 · 大象馆',
+    '↓ 抗战纪念碑',
+  ])
+  signpost(-162, -6, 0.4, [
+    '↑ 高空游览车（42 m）',
+    '← 唐继尧墓 · 孔雀园',
+    '→ 圆通山石牌坊',
+  ])
+  signpost(46, -152, 0.1, [
+    '↑ 北门 · 鼓楼路',
+    '↓ 104 m 樱花长阶',
+    '→ 长颈鹿馆 · 犀牛馆',
+  ])
 
   // 3. Authentic "圆通樱潮" Cherry Blossom Corridor + Evergreen Woodland
   function tree(x, z, kind, size, near = false) {
@@ -552,16 +630,51 @@ export function build(scene, route) {
       if (polyEdgeDist(p.x, p.z, MONKEY_HILL.wall) < 5.5) continue
       if (pip(p.x, p.z, MONKEY_HILL.wall)) continue
       if (pip(p.x, p.z, WATER.pond.pts)) continue
-      if (polyEdgeDist(p.x, p.z, ENCLOSURES.elephant_main.pts) < 1.5 || pip(p.x, p.z, ENCLOSURES.elephant_main.pts)) continue
+      if (
+        polyEdgeDist(p.x, p.z, ENCLOSURES.elephant_main.pts) < 1.5 ||
+        pip(p.x, p.z, ENCLOSURES.elephant_main.pts)
+      )
+        continue
       if (pip(p.x, p.z, ENCLOSURES.rhino.pts)) continue
       if (pip(p.x, p.z, ENCLOSURES.giraffe.pts)) continue
-      if (Math.hypot(p.x - RIDES.ferris.pos[0], p.z - RIDES.ferris.pos[1]) < 26) continue
-      if (Math.hypot(p.x - RIDES.swing.pos[0], p.z - RIDES.swing.pos[1]) < 14) continue
-      if (Math.hypot(p.x - MONUMENTS.tomb.center[0], p.z - MONUMENTS.tomb.center[1]) < 15) continue
-      if (Math.hypot(p.x - MONUMENTS.gates.east_entry.center[0], p.z - MONUMENTS.gates.east_entry.center[1]) < 17) continue
-      if (stops.some((s) => s.id !== 'sakura' && (Math.hypot(p.x - s.look[0], p.z - s.look[1]) < 14 || Math.hypot(p.x - (s.x + s.look[0]) * 0.5, p.z - (s.z + s.look[1]) * 0.5) < (['east', 'wheel', 'hill'].includes(s.id) ? 11 : 6)))) continue
+      if (Math.hypot(p.x - RIDES.ferris.pos[0], p.z - RIDES.ferris.pos[1]) < 26)
+        continue
+      if (Math.hypot(p.x - RIDES.swing.pos[0], p.z - RIDES.swing.pos[1]) < 14)
+        continue
+      if (
+        Math.hypot(
+          p.x - MONUMENTS.tomb.center[0],
+          p.z - MONUMENTS.tomb.center[1],
+        ) < 15
+      )
+        continue
+      if (
+        Math.hypot(
+          p.x - MONUMENTS.gates.east_entry.center[0],
+          p.z - MONUMENTS.gates.east_entry.center[1],
+        ) < 17
+      )
+        continue
+      if (
+        stops.some(
+          (s) =>
+            s.id !== 'sakura' &&
+            (Math.hypot(p.x - s.look[0], p.z - s.look[1]) < 14 ||
+              Math.hypot(
+                p.x - (s.x + s.look[0]) * 0.5,
+                p.z - (s.z + s.look[1]) * 0.5,
+              ) < (['east', 'wheel', 'hill'].includes(s.id) ? 11 : 6)),
+        )
+      )
+        continue
       if (inB || rand() < 0.35) {
-        tree(p.x, p.z, inB ? (rand() < 0.58 ? 0 : 1) : 2, 0.92 + rand() * 0.25, true)
+        tree(
+          p.x,
+          p.z,
+          inB ? (rand() < 0.58 ? 0 : 1) : 2,
+          0.92 + rand() * 0.25,
+          true,
+        )
       }
     }
   }
@@ -570,11 +683,19 @@ export function build(scene, route) {
   for (let i = 0; i < 3100; i++) {
     const x = X_MIN + 40 + rand() * (X_MAX - X_MIN - 80)
     const z = Z_MIN + 40 + rand() * (Z_MAX - Z_MIN - 80)
-    if (clear(x, z)) continue
+    if (clear(x, z) || (z > 295 && Math.abs(x - 444) < 21)) continue
     const inPark = pip(x, z, ZOO_BOUNDARY)
     const inB = isBlossomZone(x, z)
     if (inPark) {
-      const kind = inB ? (rand() < 0.45 ? 0 : rand() < 0.72 ? 1 : 2) : rand() < 0.08 ? 0 : 2
+      const kind = inB
+        ? rand() < 0.45
+          ? 0
+          : rand() < 0.72
+            ? 1
+            : 2
+        : rand() < 0.08
+          ? 0
+          : 2
       tree(x, z, kind, 0.85 + rand() * 1.45, inB)
       if (rand() < 0.55) {
         for (let j = 0; j < 3; j++) {
@@ -582,7 +703,12 @@ export function build(scene, route) {
           const px = x + Math.sin(a) * 1.8,
             pz = z + Math.cos(a) * 1.8
           if (!clear(px, pz))
-            spray(new V(px, height(px, pz) - 0.12, pz), 1.1 + rand() * 1.3, a, 0.62)
+            spray(
+              new V(px, height(px, pz) - 0.12, pz),
+              1.1 + rand() * 1.3,
+              a,
+              0.62,
+            )
         }
       }
     } else if (polyEdgeDist(x, z, ZOO_BOUNDARY) < 55 && rand() < 0.65) {
@@ -627,14 +753,60 @@ export function build(scene, route) {
   }
 
   // 5. Real-scale Architecture (gates, 3 stone archways, memorials, tomb, pond, 42m wheel, swing, textured buildings)
-  const { spinWheel, spinSwing, waterMat, update: updateArch } = buildArchitecture(scene, height, wind)
+  const {
+    spinWheel,
+    spinSwing,
+    waterMat,
+    update: updateArch,
+  } = buildArchitecture(scene, height, wind)
   animations.push(updateArch)
 
   // 6. All Animal Exhibits on exact OSM polygons (including double-contour Monkey Hill)
   animations.push(...buildAllHabitats(scene))
 
+  for (const side of [-1, 1])
+    for (let i = 0; i < 7; i++)
+      tree(
+        444 + side * (17.2 + rand() * 3),
+        326 - 9 * i,
+        2,
+        1.65 + rand() * 0.5,
+        true,
+      )
+  // Mature trees framing the yards in the elephant and giraffe hall photos,
+  // and the strip of planting between the primate house and its promenade.
+  for (const [x, z, size] of [
+    [379.5, 26.8, 1.26],
+    [389.2, 35.6, 1.18],
+    [396.2, 40.9, 1.08],
+    [406, 49, 1.31],
+    [371.4, 28.7, 1.48],
+    [363.1, 30.3, 1.23],
+    [353, 32.6, 1.52],
+    [140, -121, 1.56],
+    [148, -133, 1.98],
+    [160, -125, 1.82],
+    [168, -121, 1.24],
+    [175, -114, 2.05],
+    [185, -110.2, 1.46],
+    [189.7, -107, 1.67],
+    [-257, -108, 1.92],
+    [-249, -106, 1.78],
+    [-236, -109, 2.18],
+    [-222, -109, 1.65],
+    [-212, -113, 1.38],
+    [-121, -125, 1.56],
+    [-142, -126, 1.85],
+    [-96, -103, 1.24],
+  ])
+    tree(x, z, 2, size, true)
   const drawTrees = trees.finish()
-  const garden = borderPlanting(scene, route, wind, (x, z) => !isBlossomZone(x, z) || isInsideMonkeyWall(x, z))
+  const garden = borderPlanting(
+    scene,
+    route,
+    wind,
+    (x, z) => !isBlossomZone(x, z) || isInsideMonkeyWall(x, z),
+  )
 
   for (const { shape, items } of groups.values()) {
     const mesh = new T.InstancedMesh(
@@ -669,7 +841,8 @@ export function build(scene, route) {
       for (const tile of tiles)
         tile.visible =
           tile.boundingSphere.center.distanceTo(camera.position) <
-          (tile.userData.shortRange ? 55 : camera.far) + tile.boundingSphere.radius
+          (tile.userData.shortRange ? 55 : camera.far) +
+            tile.boundingSphere.radius
       animations.forEach((fn) => fn(time))
     },
   }

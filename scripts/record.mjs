@@ -6,79 +6,78 @@ import { createServer } from 'vite'
 import { mkdir, writeFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
+import { clips as shots, sourceFPS as fps } from './shots.mjs'
+
 const chromePath =
   process.env.CHROME ||
   ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
 if (!chromePath) throw Error('No Chromium/Chrome executable found')
 
-const out = resolve(process.env.FRAMES || '/tmp/yt-film')
-const width = Number(process.env.WIDTH || 960)
-const fps = Number(process.env.FPS || 5)
-const shots = [
-  ['east', 2.0],
-  ['pond', 2.5],
-  ['monkey', 4.5],
-  ['sakura', 3.5],
-  ['memorial', 2.0],
-  ['wheel', 3.5],
-  ['tomb', 2.5],
-  ['elephant', 2.5],
-  ['rhino', 2.5],
-]
+const out = resolve(
+  process.env.FRAMES || 'node_modules/.cache/yuantong-film-v3',
+)
+const width = Number(process.env.WIDTH || 896)
 
 const inject = `
 window.drawSample=(id,part,duration)=>{
-  const n=stops.findIndex(s=>s.id===id)
+  const n=stops.findIndex(s=>s.id===(id==='macaques'?'monkey':id))
+  if(n<0)throw Error('Unknown shot '+id)
   if(index!==n||part===0) jump(n)
   let s=stops[index],t=part*duration
   time=t+2
-  const isSunset=id==='pond'||id==='rhino'
+  const isSunset=id==='giraffe'
   if(sunset!==isSunset){sunset=isSunset;applyMood()}
-  angle=id==='wheel'?(1.45+part*.65):t*.14
+  angle=t*.14
   swingAngle=t*1.1
   const p=new V(s.x,0,s.z)
   const target=new V(s.look[0],0,s.look[1])
+  camera.zoom=({east:.87,monkey:1.02,macaques:8.3,elephant:1.54,lion:4.9,tiger:4.85,rhino:2.72,giraffe:1.04}[id]||1)
+  camera.updateProjectionMatrix()
   if(id==='sakura'){
     distance=s.m+part*5.2
     p.copy(route.getPointAt(distance/length))
     target.copy(route.getPointAt((distance+14)/length))
     target.y=height(target.x,target.z)+2.45
     p.y=height(p.x,p.z)+1.75
-  }else if(id==='monkey'){
+  }else if(id==='monkey'||id==='macaques'){
     const [mx,mz]=MONKEY_INFO.center
     const deck=LEVELS.monkeyDeck
-    const a=.45-part*.85
-    const r=36-part*10
-    p.set(mx+Math.sin(a)*r,deck+42-part*35,mz+Math.cos(a)*r)
-    target.set(mx,deck+1.1,mz)
-  }else if(id==='wheel'){
-    // Unobstructed panoramic climb from the 42 m Ferris Wheel gondola
-    const car=spinWheel(angle)
-    p.copy(car.pos)
-    target.copy(car.pos).addScaledVector(car.lookDir,40).add(new V(0,-8,0))
+    const angle=MONKEY_INFO.axisRad
+    function axial(u,y,v){
+      return new V(mx+u*Math.cos(angle)-v*Math.sin(angle),deck+y,mz+u*Math.sin(angle)+v*Math.cos(angle))
+    }
+    if(id==='monkey'){
+      p.copy(axial(5.0-6*part,18-13*part,18-2*part))
+      target.copy(axial(0,1.2,0))
+    }else{
+      p.copy(axial(.9-part,2.3,13.7))
+      lens.open('monkey')
+      lens.aim(target)
+      target.y-=.075
+    }
   }else{
     const vector=p.clone().sub(target)
-    const turn=(part-.5)*(id==='rhino'?.32:id==='pond'?.26:.18)
+    const turn=id==='lion'?-.043+.031*part:(part-.5)*(id==='east'?.062:id==='rhino'?.14:.086)
     vector.applyAxisAngle(new V(0,1,0),turn)
-    p.copy(target).addScaledVector(vector,1.08-part*.1)
-    target.y=height(target.x,target.z)+(id==='memorial'?5.8:(s.lookH??2))
-    p.y=height(p.x,p.z)+(id==='tomb'?2.6:id==='elephant'?2.08:id==='memorial'?1.88:1.78)
+    p.copy(target).addScaledVector(vector,1.04-part*.075)
+    target.y=height(target.x,target.z)+(s.lookH??2) - (id==='giraffe'?.4:id==='east'?.1:.23)
+    p.y=height(p.x,p.z)+(id==='east'?1.68:id==='elephant'?2.18:2.36)
   }
-  const wantFar=id==='wheel'?440:260
+  const wantFar=id==='monkey'?350:166
   if(camera.far!==wantFar){camera.far=wantFar;camera.updateProjectionMatrix()}
-  if(id!=='wheel') spinWheel(angle)
+  spinWheel(angle)
   spinSwing(swingAngle,1)
   camera.position.copy(p);camera.lookAt(target)
-  scene.fog.density=id==='wheel'?.0020:id==='monkey'?.003:.0078
+  scene.fog.density=id==='monkey'?.003:.0078
   setSceneMood(isSunset?1:0,sunOffset,scene.fog.color,scene.fog.density)
   updateScene(time,camera)
-  if(part===0||id==='wheel'||id==='sakura'||id==='pond'){
-    const c=id==='monkey'?new V(...MONKEY_INFO.center):p
+  if(part===0||id==='sakura'){
+    const c=id==='monkey'?new V(MONKEY_INFO.center[0],LEVELS.monkeyDeck,MONKEY_INFO.center[1]):p
     sun.position.copy(c).add(sunOffset)
     sun.target.position.copy(c)
     renderer.shadowMap.needsUpdate=true
   }
-  petals.visible=id==='sakura'||id==='rhino'
+  petals.visible=id==='sakura'
   if(petals.visible){fall(time);petals.instanceMatrix.needsUpdate=true}
   renderer.render(scene,camera)
   return canvas.toDataURL('image/jpeg',.92).split(',')[1]

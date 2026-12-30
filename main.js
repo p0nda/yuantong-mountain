@@ -1,9 +1,18 @@
+import { binoculars } from './binoculars.js'
 import * as T from 'three'
 import { parkSound } from './sound.js'
 import { MONKEY_INFO } from './monkey.js'
 import { mapSvg, measurements, inspectPoints, studyRuler } from './guide.js'
 import { parkEnvironment } from './materials.js'
-import { stops, walkStops, circuit, height, rawElevation, LEVELS } from './park.js'
+import {
+  BASE_ELEVATION,
+  stops,
+  walkStops,
+  circuit,
+  height,
+  rawElevation,
+  LEVELS,
+} from './park.js'
 import { build } from './scenery.js'
 
 const $ = (s) => document.querySelector(s),
@@ -12,7 +21,8 @@ const $ = (s) => document.querySelector(s),
 const V = T.Vector3
 const drawRuler = studyRuler(MONKEY_INFO)
 const footstep = parkSound($('#sound'))
-let overhead = false,
+let optics = false,
+  overhead = false,
   pin = null,
   phase = 0
 let renderer
@@ -27,7 +37,7 @@ renderer.toneMappingExposure = 1.24
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.065, 950)
 scene.environment = parkEnvironment(renderer)
-scene.environmentIntensity = 0.55
+scene.environmentIntensity = 0.4
 scene.background = new T.Color(0xb5e3f2)
 scene.fog = new T.FogExp2(0xe5e9e6, 0.0065)
 const shadowOrigin = new V(1e4, 1e4, 1e4)
@@ -66,7 +76,7 @@ function applyMood() {
   sun.intensity = sunset ? 3.25 : 3.85
   hemi.color.setHex(sunset ? 0xffb38a : 0xe2edff)
   hemi.groundColor.setHex(sunset ? 0x6a4f44 : 0xe4c3ab)
-  hemi.intensity = sunset ? 1.15 : 1.96
+  hemi.intensity = sunset ? 1.35 : 1.77
   scene.fog.color.setHex(sunset ? 0xeab08a : 0xe5e9e6)
   scene.background.setHex(sunset ? 0xe69f78 : 0xb5e3f2)
   renderer.toneMappingExposure = sunset ? 1.18 : 1.24
@@ -102,7 +112,7 @@ $('#mood').onclick = () => {
 window.onresize = resize
 resize()
 
-// Gentle curve through the 149 real OSM route vertices (centripetal avoids overshoot loops).
+// Gentle curve through the mapped route and the east forecourt (centripetal avoids overshoot loops).
 const route = new T.CatmullRomCurve3(
   circuit.map(([x, z]) => new V(x, 0, z)),
   true,
@@ -113,15 +123,22 @@ route.arcLengthDivisions = 6000
 const length = route.getLength(),
   arcs = route.getLengths()
 for (const s of walkStops) {
-  const idx = s.routeIndex ?? circuit.findIndex(([x, z]) => s.x === x && s.z === z)
+  const idx =
+    s.routeIndex ?? circuit.findIndex(([x, z]) => s.x === x && s.z === z)
   s.m = arcs[Math.round((idx / circuit.length) * (arcs.length - 1))]
 }
 
 const ready = new Promise((resolve) => {
   T.DefaultLoadingManager.onLoad = resolve
 })
-const { spinWheel, spinSwing, setMood: setSceneMood, update: updateScene } = build(scene, route)
+const {
+  spinWheel,
+  spinSwing,
+  setMood: setSceneMood,
+  update: updateScene,
+} = build(scene, route)
 await ready
+const lens = binoculars(scene, document)
 applyMood()
 
 const petals = new T.InstancedMesh(
@@ -173,6 +190,7 @@ function jump(i) {
   index = (i + stops.length) % stops.length
   const s = stops[index]
   pin = null
+  optics = false
   overhead = false
   distance = s.m ?? 0
   yaw = 0
@@ -210,7 +228,22 @@ inspectPoints(dialog, route, (info) => {
 })
 
 $('#back').onclick = () => $('#guide').click()
+$('#binoculars').onclick = () => {
+  const i = index
+  const next = !optics
+  jump(i)
+  optics = next
+  if (optics) lens.open(stops[index].id)
+  update()
+}
+$('#subject').onclick = () => {
+  if (!optics) return
+  yaw = pitch = 0
+  lens.cycle()
+}
 $('#vantage').onclick = () => {
+  optics = false
+  play(false)
   overhead = !overhead
   yaw = 0
   pitch = 0
@@ -219,10 +252,7 @@ $('#vantage').onclick = () => {
 
 function nearStop(s, tol = 22) {
   return (
-    Math.min(
-      Math.abs(distance - s.m),
-      length - Math.abs(distance - s.m),
-    ) < tol
+    Math.min(Math.abs(distance - s.m), length - Math.abs(distance - s.m)) < tol
   )
 }
 
@@ -233,9 +263,26 @@ function update() {
   const atWheel = s.id === 'wheel' && nearStop(s, 24)
   const pos = route.getPointAt(distance / length)
   const alt = Math.round(rawElevation(pos.x, pos.z))
-  const display = [index, ride, overhead, pin?.row, atMonkey, atWheel, alt, sunset].join()
+  const animal = lens.available(s.id) && nearStop(s, 16)
+  const display = [
+    index,
+    optics,
+    animal,
+    ride,
+    overhead,
+    pin?.row,
+    atMonkey,
+    atWheel,
+    alt,
+    sunset,
+  ].join()
   if (display === lastDisplay) return
   lastDisplay = display
+  $('#binoculars').hidden = !!pin || !!ride || overhead || !animal
+  $('#binoculars').textContent = optics ? '收起望远镜' : '望远镜'
+  $('#binoculars').setAttribute('aria-pressed', String(optics))
+  lens.show(optics)
+  document.body.classList.toggle('observing', optics)
   $('#back').hidden = !pin
   $('#marker').hidden = true
   $('#vantage').hidden = !!ride || !!pin || !atMonkey
@@ -246,7 +293,7 @@ function update() {
   $('#kind').textContent = pin
     ? `2022 年校正点位 · 海拔 ${alt} m`
     : ride === 'wheel'
-      ? `高空观景 / 42m 摩天轮 · 海拔 ${Math.round(rawElevation(camera.position.x, camera.position.z))} m`
+      ? `高空观景 / 42m 摩天轮 · 海拔 ${Math.round(camera.position.y + BASE_ELEVATION)} m`
       : ride === 'swing'
         ? `游乐体验 / 飓风飞椅 · 海拔 ${alt} m`
         : `${String(index + 1).padStart(2, '0')} / ${s.category} · 海拔 ${alt} m`
@@ -266,11 +313,13 @@ function update() {
   $('nav').style.display = ride ? 'none' : 'inline-flex'
   $('#help').textContent = pin
     ? '标记仅指示方向 · 滚动继续'
-    : overhead
-      ? `实测挡墙 ${MONKEY_INFO.wallLen}×${MONKEY_INFO.wallWid} m · 岩体 ${MONKEY_INFO.rockLen}×${MONKEY_INFO.rockWid} m`
-      : ride
-        ? '左右拖动环顾　·　按 Esc 下车'
-        : 'WASD / 方向键 / 滚轮漫游　·　拖动环顾'
+    : optics
+      ? '拖动观察 · 滚轮变焦 · Esc 退出'
+      : overhead
+        ? `地图挡墙 ${MONKEY_INFO.wallLen}×${MONKEY_INFO.wallWid} m · 岩体 ${MONKEY_INFO.rockLen}×${MONKEY_INFO.rockWid} m`
+        : ride
+          ? '左右拖动环顾　·　按 Esc 下车'
+          : 'WASD / 方向键 / 滚轮漫游　·　拖动环顾'
   Array.from(list.children).forEach((b, i) =>
     b.classList.toggle('active', index === i),
   )
@@ -327,6 +376,7 @@ $('#swing').onclick = () => {
 
 function move(step) {
   if (ride || overhead) return
+  optics = false
   pin = null
   phase += Math.abs(step) / 0.78
   focus = false
@@ -355,15 +405,15 @@ canvas.onpointerdown = (e) => {
 }
 canvas.onpointermove = (e) => {
   if (!canvas.hasPointerCapture(e.pointerId) || !last) return
-  yaw += (last.clientX - e.clientX) * 0.006
+  yaw += (last.clientX - e.clientX) * (optics ? 0.004 / lens.zoom : 0.006)
   if (overhead) {
     yaw = 0
     pitch = 0
     return
   }
-  if (pin || immersive || ride)
+  if (pin || immersive || ride || optics)
     pitch = T.MathUtils.clamp(
-      pitch + (e.clientY - last.clientY) * 0.005,
+      pitch + (e.clientY - last.clientY) * (optics ? 0.004 / lens.zoom : 0.005),
       -1,
       1.3,
     )
@@ -375,12 +425,22 @@ canvas.onpointermove = (e) => {
 }
 canvas.onwheel = (e) => {
   play(false)
-  move(e.deltaY * 0.03)
+  if (optics) {
+    e.preventDefault()
+    lens.change(Math.exp(-e.deltaY * 0.002))
+  } else move(e.deltaY * 0.03)
 }
 window.onkeydown = (e) => {
   if (dialog.open) return
   if (e.key === 'Escape' && immersive) {
     $('#immerse').click()
+    return
+  }
+  if (
+    (e.key === 'Escape' && optics) ||
+    (e.code === 'KeyF' && !$('#binoculars').hidden && !e.repeat)
+  ) {
+    $('#binoculars').click()
     return
   }
   if (e.key === 'Escape' && ride) {
@@ -393,7 +453,10 @@ window.onkeydown = (e) => {
     $('#play').click()
     return
   }
-  if (e.key.startsWith('Arrow') || ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)) {
+  if (
+    e.key.startsWith('Arrow') ||
+    ['KeyW', 'KeyA', 'KeyS', 'KeyD', 'ShiftLeft', 'ShiftRight'].includes(e.code)
+  ) {
     if (e.key.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
     play(false)
@@ -440,14 +503,25 @@ function tick(now) {
   if (auto) move(dt * 3.0)
   if (keys.has('ArrowUp') || keys.has('KeyW')) move(dt * 2.4 * boost)
   if (keys.has('ArrowDown') || keys.has('KeyS')) move(-dt * 2.4 * boost)
-  yaw += dt * 1.7 * ((keys.has('ArrowLeft') || keys.has('KeyA')) - (keys.has('ArrowRight') || keys.has('KeyD')))
+  yaw +=
+    dt *
+    (optics ? 1.7 / lens.zoom : 1.7) *
+    ((keys.has('ArrowLeft') || keys.has('KeyA')) -
+      (keys.has('ArrowRight') || keys.has('KeyD')))
   angle += dt * (ride === 'wheel' ? (fast ? 0.36 : 0.16) : 0.08)
   swingAngle += dt * (ride === 'swing' ? (fast ? 1.9 : 1.05) : 0.65)
 
   if (overhead) yaw = 0
   const s = stops[index]
   const p = route.getPointAt(distance / length)
-  const eyeH = s.id === 'elephant' && focus ? 2.08 : s.id === 'memorial' && focus ? 1.88 : 1.72
+  const eyeH =
+    s.zoom && focus
+      ? s.isMonkey
+        ? 1.91
+        : 1.95
+      : s.id === 'memorial' && focus
+        ? 1.88
+        : 1.72
   p.y = height(p.x, p.z) + eyeH
   const target = route.getPointAt(((distance + 10) % length) / length)
   target.y = height(target.x, target.z) + 1.72
@@ -457,12 +531,19 @@ function tick(now) {
   )
   if (focus || (auto && near < 20 && s.id !== 'sakura')) {
     const [x, z] = s.look
-    const aimH = s.id === 'memorial' ? 6.0 : s.lookH ?? 1.8
+    const aimH = s.id === 'memorial' ? 6.0 : (s.lookH ?? 1.8)
     const aim = new V(x, height(x, z) + aimH, z)
     target.lerp(aim, focus ? 1 : 1 - T.MathUtils.smoothstep(near, 3, 20))
   }
+  if (optics) lens.aim(target)
   const planView = !!s.isMonkey && overhead
-  const zoom = planView ? Math.min(1, camera.aspect * 1.15) : 1
+  const normal =
+    focus && !ride && !pin ? (s.id === 'east' ? 0.88 : (s.zoom ?? 1)) : 1
+  const zoom = planView
+    ? Math.min(1, camera.aspect * 1.15)
+    : optics
+      ? lens.zoom
+      : 1 + (normal - 1) * Math.min(1, camera.aspect)
   if (camera.zoom !== zoom) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
@@ -472,7 +553,13 @@ function tick(now) {
     camera.far = wantFar
     camera.updateProjectionMatrix()
   }
-  scene.fog.density = planView ? 0.0025 : ride === 'wheel' ? 0.0020 : high ? 0.0048 : 0.0108
+  scene.fog.density = planView
+    ? 0.0025
+    : ride === 'wheel'
+      ? 0.002
+      : high
+        ? 0.0048
+        : 0.0108
   setSceneMood(sunset ? 1 : 0, sunOffset, scene.fog.color, scene.fog.density)
   if (planView) {
     const [mx, mz] = MONKEY_INFO.center
@@ -488,11 +575,17 @@ function tick(now) {
   const chair = spinSwing(swingAngle, ride === 'swing' && fast ? 1.45 : 1.0)
   if (ride === 'wheel') {
     p.copy(car.pos)
-    target.copy(car.pos).addScaledVector(car.lookDir, 40).add(new V(0, -8, 0))
+    target
+      .copy(car.pos)
+      .addScaledVector(car.lookDir, 40)
+      .add(new V(0, -8, 0))
     update()
   } else if (ride === 'swing') {
     p.copy(chair.pos)
-    target.copy(chair.pos).addScaledVector(chair.tangent, 12).add(new V(0, -1.6, 0))
+    target
+      .copy(chair.pos)
+      .addScaledVector(chair.tangent, 12)
+      .add(new V(0, -1.6, 0))
   }
 
   camera.position.copy(p)
@@ -501,7 +594,12 @@ function tick(now) {
   camera.rotateX(pitch)
   camera.updateMatrixWorld()
   updateScene(time, camera)
-  drawRuler(camera, MONKEY_INFO.center, LEVELS.monkeyDeck, planView && !immersive)
+  drawRuler(
+    camera,
+    MONKEY_INFO.center,
+    LEVELS.monkeyDeck,
+    planView && !immersive,
+  )
 
   if (pin) {
     const marker = $('#marker')
@@ -520,7 +618,9 @@ function tick(now) {
       ' m'
   }
 
-  const centre = planView ? new V(MONKEY_INFO.center[0], LEVELS.monkeyDeck, MONKEY_INFO.center[1]) : p
+  const centre = planView
+    ? new V(MONKEY_INFO.center[0], LEVELS.monkeyDeck, MONKEY_INFO.center[1])
+    : p
   if (
     shadowOrigin.distanceTo(centre) > (high ? 1 : 6) ||
     renderer.shadowMap.needsUpdate

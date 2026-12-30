@@ -6,37 +6,25 @@ import { existsSync, mkdirSync } from 'node:fs'
 import { writeFile } from 'node:fs/promises'
 import { resolve } from 'node:path'
 import { CatmullRomCurve3, Vector3 } from 'three'
-import { circuit } from '../park.js'
+import { circuit, walkStops } from '../park.js'
 import { landmarks } from '../landmarks.js'
-import { MONKEY_HILL, PATHS } from '../park-data.js'
+import { PATHS } from '../park-data.js'
 import { mapSvg } from '../guide.js'
+
+import { clips, sourceFPS as sourceFps } from './shots.mjs'
 
 const chromePath =
   process.env.CHROME ||
   ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
 if (!chromePath) throw Error('No Chromium/Chrome executable found')
 
-const out = resolve(process.env.FRAMES || '/tmp/yt-film')
-const sourceFps = Number(process.env.FPS || 5),
-  fps = 25
-const clips = [
-  ['east', 2.0, '东门（正门）', 'OSM 实测正门牌坊与青石铺装（春日晴空 / 西山天际线）'],
-  ['pond', 2.5, '水禽池 · 黄昏光影', '动态波纹水色着色器 · 芦苇小岛与曲颈天鹅（可切换春日/黄昏）'],
-  [
-    'monkey',
-    4.5,
-    '猴山 · 双轮廓实测',
-    `挡墙 ${MONKEY_HILL.metrics.wallLen}×${MONKEY_HILL.metrics.wallWid} m · 岩体 ${MONKEY_HILL.metrics.rockLen}×${MONKEY_HILL.metrics.rockWid} m · 坡顶青瓦周边建筑`,
-  ],
-  ['sakura', 3.5, '圆通花潮 · 樱花大道', '青石板林荫步道叠加 200×100 m 赏花带与动态落樱'],
-  ['memorial', 2.0, '抗战阵亡将士纪念碑', '四面垂直碑刻金字 · 灰缝砌体方尖碑与石栏台基'],
-  ['wheel', 3.5, '42 米高空游览车', 'OSM 实测高度 42 m / 容量 112 人 · 朝外无遮挡全景视角'],
-  ['tomb', 2.5, '唐继尧墓', 'OSM 实测直径 20.2 m 青石砌体圆丘 · 四道石箍与碑亭'],
-  ['elephant', 2.5, '亚洲象馆', 'OSM 实测主展区 3,237 ㎡ · 云南三开间象舍与石砌水池'],
-  ['rhino', 2.5, '犀牛馆 · 暮色收尾', 'OSM 实测 1,316 ㎡ 仿木护栏展区 · 黄昏实景卧犀与樱林'],
-]
-const intro = 5,
-  seconds = intro + clips.reduce((sum, c) => sum + c[1], 0)
+const out = resolve(
+  process.env.FRAMES || 'node_modules/.cache/yuantong-film-v3',
+)
+const fps = 25
+const intro = 4,
+  seconds =
+    intro + clips.reduce((sum, c) => sum + Math.round(c[1] * fps), 0) / fps
 
 const route = new CatmullRomCurve3(
   circuit.map(([x, z]) => new Vector3(x, 0, z)),
@@ -78,13 +66,15 @@ async function layer(name, body) {
 try {
   await layer(
     'map',
-    `<div class="intro"><section class="key"><b>昆明动物园　/　1:1 实测校准</b><h1>圆通山</h1>
- <p>OSM 园界 · ${PATHS.length} 条步道<br>DEM 地形 1896–1930 m<br>${landmarks.length} 处校正历史点位</p>
- <small>猴山双轮廓已放回园内（833 ㎡ / 485 ㎡）<br>GCJ-02→WGS-84 残差 1.75 m<br>© OpenStreetMap contributors · ODbL 1.0</small></section>
+    `<div class="intro"><section class="key"><b>昆明动物园　/　春日动物志</b><h1>圆通山</h1>
+ <p>${walkStops.length} 个观察点 · ${PATHS.length} 段道路<br>地图与高程数据按米建模<br>${landmarks.length} 处校正历史点位</p>
+ <small>影像为三维模拟 · 动物分布为示意<br>地形参考 AWS Terrarium<br>© OpenStreetMap contributors · ODbL 1.0</small></section>
  <section class="plan">${visual}</section></div>`,
   )
   // Also refresh clean static previews/map.png for README.md
-  await page.setContent(`<!doctype html><meta charset="utf-8"><style>*{margin:0}body{background:#e7efe5;width:1040px;height:700px;overflow:hidden}svg{display:block;width:1040px;height:700px}</style>${visual}`)
+  await page.setContent(
+    `<!doctype html><meta charset="utf-8"><style>*{margin:0}body{background:#e7efe5;width:1040px;height:700px;overflow:hidden}svg{display:block;width:1040px;height:700px}</style>${visual}`,
+  )
   await page.setViewportSize({ width: 1040, height: 700 })
   await page.evaluate(() => document.fonts.ready)
   await page.screenshot({ path: 'previews/map.png' })
@@ -129,7 +119,7 @@ ff(
   '-t',
   String(intro),
   '-vf',
-  'format=rgba,fade=t=in:d=0.35,fade=t=out:st=4.72:d=0.28,scale=out_range=full:out_color_matrix=bt601,format=yuv420p,setsar=1,setparams=range=full:colorspace=bt470bg',
+  'format=rgba,fade=t=in:d=0.35,fade=t=out:st=3.72:d=0.28,scale=out_range=full:out_color_matrix=bt601,format=yuv420p,setsar=1,setparams=range=full:colorspace=bt470bg',
   ...flags,
   '-color_range',
   'pc',
@@ -139,8 +129,12 @@ ff(
 )
 for (const [id, d] of clips) {
   const count = Math.round(d * sourceFps)
-  const last = out + '/' + id + '/' + String(count - 1).padStart(4, '0') + '.jpg'
+  const last =
+    out + '/' + id + '/' + String(count - 1).padStart(4, '0') + '.jpg'
+  if (process.env.WAIT)
+    while (!existsSync(last)) await new Promise((r) => setTimeout(r, 2500))
   if (!existsSync(last)) throw Error('Missing ' + last)
+  if (process.env.RESUME && existsSync(out + '/' + id + '.mp4')) continue
   const motion =
     sourceFps < fps
       ? `tpad=stop_mode=clone:stop_duration=0.6,minterpolate=fps=${fps}:mi_mode=mci:me=epzs:search_param=12:scd=none`
@@ -192,4 +186,6 @@ ff(
   '+faststart',
   'previews/yuantong-tour.mp4',
 )
-console.log(`Composed previews/yuantong-tour.mp4 (${seconds}s, 1280x720, ${fps}fps)`)
+console.log(
+  `Composed previews/yuantong-tour.mp4 (${seconds}s, 1280x720, ${fps}fps)`,
+)

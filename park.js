@@ -2,6 +2,7 @@ import { DEM, BASE_ELEVATION } from './dem-data.js'
 import {
   ORIGIN,
   TOUR_ROUTE,
+  PATHS,
   STOPS,
   MONKEY_HILL,
   WATER,
@@ -37,7 +38,10 @@ export function polyEdgeDist(x, z, poly) {
       dz = bz - az
     const t = Math.max(
       0,
-      Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-12)),
+      Math.min(
+        1,
+        ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz + 1e-12),
+      ),
     )
     const d = Math.hypot(x - ax - t * dx, z - az - t * dz)
     if (d < min) min = d
@@ -81,7 +85,8 @@ function smooth01(edge0, edge1, x) {
 // Level architectural/water pads derived directly from real rim elevations.
 export const LEVELS = {
   monkeyDeck: meanEdgeHeight(MONKEY_HILL.wall),
-  pondWater: Math.min(...WATER.pond.pts.map(([x, z]) => rawDemHeight(x, z))) - 0.15,
+  pondWater:
+    Math.min(...WATER.pond.pts.map(([x, z]) => rawDemHeight(x, z))) - 0.15,
   ferris: rawDemHeight(...RIDES.ferris.pos),
   swing: rawDemHeight(...RIDES.swing.pos),
   tomb: rawDemHeight(...MONUMENTS.tomb.center),
@@ -91,18 +96,48 @@ export const LEVELS = {
   giraffePad: meanEdgeHeight(ENCLOSURES.giraffe.pts),
 }
 
+// At the resolution of the source DEM the roofs and tree crowns can appear
+// as ground. Level the exhibit interiors, retaining the slopes between them.
+const pads = [
+  [ENCLOSURES.elephant_main, 28],
+  [ENCLOSURES.elephant_west, null],
+  [ENCLOSURES.giraffe, 17.1],
+  [ENCLOSURES.rhino, 30.2],
+  ...ENCLOSURES.carnivore.map((enc) => [enc, null]),
+].map(([enc, level]) => {
+  const { pts } = enc,
+    xs = pts.map((p) => p[0]),
+    zs = pts.map((p) => p[1])
+  return {
+    pts,
+    level: level ?? meanEdgeHeight(pts),
+    left: Math.min(...xs) - 12,
+    right: Math.max(...xs) + 12,
+    top: Math.min(...zs) - 12,
+    bottom: Math.max(...zs) + 12,
+  }
+})
+const [ex, ez] = MONUMENTS.gates.east_outer.pos
+export const plazaLevel = rawDemHeight(ex, ez) - 0.55
 export function height(x, z) {
   let h = rawDemHeight(x, z)
 
   // Monkey Hill outer promenade rim stays flat for clean retaining wall & moat drop.
-  const md = signedPolyDist(x, z, MONKEY_HILL.wall)
+  const md =
+    Math.abs(x - MONKEY_HILL.center[0]) < 35 &&
+    Math.abs(z - MONKEY_HILL.center[1]) < 35
+      ? signedPolyDist(x, z, MONKEY_HILL.wall)
+      : Infinity
   if (md < 9.5) {
     const w = 1 - smooth01(3.8, 9.5, md)
     h = h * (1 - w) + LEVELS.monkeyDeck * w
   }
 
   // Waterfowl Pond basin sits smoothly below pondWater surface.
-  const pd = signedPolyDist(x, z, WATER.pond.pts)
+  const pd =
+    x > 310 && x < 397 && z > 115 && z < 208
+      ? signedPolyDist(x, z, WATER.pond.pts)
+      : Infinity
   if (pd < 6) {
     if (pd < 0) {
       const depth = 0.25 + 1.15 * smooth01(0, 5.5, -pd)
@@ -143,6 +178,28 @@ export function height(x, z) {
     h = h * (1 - w) + LEVELS.dianxi * w
   }
 
+  if (z < 0) {
+    let nearest = 12,
+      level = h
+    for (const b of pads) {
+      if (x < b.left || x > b.right || z < b.top || z > b.bottom) continue
+      const d = signedPolyDist(x, z, b.pts)
+      if (d < nearest) {
+        nearest = d
+        level = b.level
+      }
+    }
+    if (nearest < 12) h = level + (h - level) * smooth01(2.2, 12, nearest)
+  }
+  // A paved forecourt and a flight of steps seen in both east gate photos.
+  if (z > 292 && z < 363 && Math.abs(x - ex) < 40) {
+    const localZ = (x - ex) * Math.sin(0.115) + (z - ez) * Math.cos(0.115)
+    const plaza = plazaLevel + 1.12 * (1 - smooth01(4.5, 7.5, localZ))
+    const w =
+      (1 - smooth01(22, 37, Math.abs(x - ex))) *
+      (1 - smooth01(19, 29, Math.abs(z - ez - 7)))
+    h += w * (plaza - h)
+  }
   return h
 }
 
@@ -150,7 +207,77 @@ export function rawElevation(x, z) {
   return BASE_ELEVATION + height(x, z)
 }
 
-export const circuit = TOUR_ROUTE
-export const walkStops = STOPS
-export const stops = STOPS
-export const study = STOPS.find((s) => s.isMonkey)
+// The white main entrance is on the street. The roof 100 m up the walk
+// belongs to the ticket checkpoint. Start in the plaza and use the two
+// existing entrance lanes for the approach and return respectively.
+const path = (id) => PATHS.find((p) => p.id === id).pts
+const lane = path(1254790744)
+const street = path(37277942)
+const plaza = [ex + 2.2, ez + 19.5]
+const approach = [
+  plaza,
+  ...street.slice(-3),
+  lane[4],
+  ...path(1031908310).slice(0, -1),
+]
+export const circuit = [
+  ...approach,
+  ...TOUR_ROUTE,
+  ...lane.slice(1),
+  ...street.slice(-3, -1).reverse(),
+]
+// Existing stops keep their source route vertices. New observation points
+// use vertices on that same walk and aim inside the mapped enclosure.
+function view(id, name, anchor, look, lookH, zoom) {
+  // A regenerated path can have more vertices. Keep the viewing position
+  // tied to the closest mapped vertex instead of an array index.
+  const distance = ([x, z]) => Math.hypot(x - anchor[0], z - anchor[1])
+  const idx = TOUR_ROUTE.reduce(
+    (best, p, i) => (distance(p) < distance(TOUR_ROUTE[best]) ? i : best),
+    0,
+  )
+  const [x, z] = TOUR_ROUTE[idx]
+  return {
+    id,
+    name,
+    x,
+    z,
+    look,
+    lookH,
+    zoom,
+    routeIndex: idx,
+    category: '动物观察',
+    reference: true,
+  }
+}
+const optics = {
+  elephant: { look: [-234, -153.5], lookH: 1.1, zoom: 1.47 },
+  rhino: { look: [76, -63.4], lookH: 0.56, zoom: 1.92 },
+  monkey: { lookH: 1.35, zoom: 0.91 },
+  pond: { lookH: 1.4, zoom: 1.35 },
+}
+export const walkStops = [
+  {
+    ...STOPS[0],
+    x: plaza[0],
+    z: plaza[1],
+    look: [ex, ez],
+    lookH: 4.05,
+    category: '东门广场',
+    note: '东门 node/441125429，检票棚 way/1568685088',
+  },
+  ...[
+    ...STOPS.slice(1),
+    view('lion', '非洲狮', [-134.9, -155.2], [-132, -143], 0.87, 2.7),
+    view('tiger', '白虎', [-89.2, -151.7], [-85, -135.2], 0.81, 2.85),
+    view('giraffe', '长颈鹿馆', [154.5, -92.7], [160, -105], 2.3, 1.11),
+  ]
+    .map((s) => ({
+      ...s,
+      ...optics[s.id],
+      routeIndex: s.routeIndex + approach.length,
+    }))
+    .sort((a, b) => a.routeIndex - b.routeIndex),
+]
+export const stops = walkStops
+export const study = stops.find((s) => s.isMonkey)

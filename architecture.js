@@ -1,8 +1,15 @@
+import { habitatDetails, primateFront } from './yards.js'
+import { buildEntrance } from './entrance.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { MONUMENTS, RIDES, WATER, BUILDINGS, ENCLOSURES } from './park-data.js'
 import { LEVELS } from './park.js'
-import { ashlarStone, parkFacade, tileRoofTex, waterMaterial } from './materials.js'
+import {
+  ashlarStone,
+  parkFacade,
+  tileRoofTex,
+  waterMaterial,
+} from './materials.js'
 
 const V = T.Vector3,
   pi = Math.PI,
@@ -257,7 +264,15 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
       [0.57, 0.12, 0.98, isStonePaifang ? stone : brass],
       [0.95, 0.2, 1.26, frame],
     ]) {
-      b.box(color, x, h + dy * scale, 0, w + 0.18 * scale, d * scale, thick * scale)
+      b.box(
+        color,
+        x,
+        h + dy * scale,
+        0,
+        w + 0.18 * scale,
+        d * scale,
+        thick * scale,
+      )
     }
     tiledRoof(
       parent,
@@ -271,8 +286,24 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
   }
   if (gateLabel) {
     const pw = 4.2 * scale
-    b.box(isStonePaifang ? 0x8f8a7d : 0xbb8f55, 0, 5.25 * scale, 0, pw + 0.16, 1.24 * scale, 1.0 * scale)
-    inscription(parent, gateLabel, 0, 5.25 * scale, 0.51 * scale, pw, 1.1 * scale)
+    b.box(
+      isStonePaifang ? 0x8f8a7d : 0xbb8f55,
+      0,
+      5.25 * scale,
+      0,
+      pw + 0.16,
+      1.24 * scale,
+      1.0 * scale,
+    )
+    inscription(
+      parent,
+      gateLabel,
+      0,
+      5.25 * scale,
+      0.51 * scale,
+      pw,
+      1.1 * scale,
+    )
   }
   if (!isStonePaifang) {
     for (const s of sides) {
@@ -289,26 +320,8 @@ function dianxiMemorial(parent, material) {
   const b = parts(parent, material),
     stone = 0xd2cbc0,
     granite = 0x868176
-  b.piece(
-    new T.CylinderGeometry(4.4, 4.8, 1.4, 8),
-    granite,
-    0,
-    0.2,
-    0,
-    1,
-    1,
-    1,
-  )
-  b.piece(
-    new T.CylinderGeometry(3.8, 4.1, 0.6, 8),
-    stone,
-    0,
-    1.2,
-    0,
-    1,
-    1,
-    1,
-  )
+  b.piece(new T.CylinderGeometry(4.4, 4.8, 1.4, 8), granite, 0, 0.2, 0, 1, 1, 1)
+  b.piece(new T.CylinderGeometry(3.8, 4.1, 0.6, 8), stone, 0, 1.2, 0, 1, 1, 1)
   for (const [y, w, h, c] of [
     [1.8, 3.6, 0.5, granite],
     [2.3, 3.2, 0.55, stone],
@@ -346,7 +359,12 @@ function dianxiMemorial(parent, material) {
       z = Math.cos(a) * r
     b.box(granite, x, 1.45, z, 0.26, 1.05, 0.26)
     b.sphere(stone, x, 2.05, z, 0.14, 0.16, 0.14)
-    b.beam(stone, 0.08, new V(x, 1.75, z), new V(Math.sin(next) * r, 1.75, Math.cos(next) * r))
+    b.beam(
+      stone,
+      0.08,
+      new V(x, 1.75, z),
+      new V(Math.sin(next) * r, 1.75, Math.cos(next) * r),
+    )
   }
   b.finish()
 }
@@ -361,7 +379,16 @@ function burmeseMemorial(parent, material, totalH = 8.53) {
   b.box(dark, 0, 1.85, 0, 2.2, 0.45, 2.2)
   b.box(stone, 0, 4.6, 0, 1.35, 5.1, 1.35)
   inscription(parent, '缅甸战役阵亡将士碑', 0, 4.6, 0.69, 0.62, 4.7, true)
-  b.piece(new T.CylinderGeometry(0.08, 0.72, totalH - 7.1, 4), stone, 0, 7.1 + (totalH - 7.1) * 0.5, 0, 1, 1, 1)
+  b.piece(
+    new T.CylinderGeometry(0.08, 0.72, totalH - 7.1, 4),
+    stone,
+    0,
+    7.1 + (totalH - 7.1) * 0.5,
+    0,
+    1,
+    1,
+    1,
+  )
   b.finish()
 }
 
@@ -373,8 +400,26 @@ function tangTomb(parent, material, ashlarMat) {
     darkStone = 0x676a65
   const r = MONUMENTS.tomb.radius || 10.1
   // Circular paved plaza ring + low enclosing parapet
-  b.piece(new T.CylinderGeometry(r + 2.8, r + 3.2, 0.5, 32), lightStone, 0, -0.1, 0, 1, 1, 1)
-  b.piece(new T.CylinderGeometry(r, r + 0.4, 1.4, 32), darkStone, 0, 0.7, 0, 1, 1, 1)
+  b.piece(
+    new T.CylinderGeometry(r + 2.8, r + 3.2, 0.5, 32),
+    lightStone,
+    0,
+    -0.1,
+    0,
+    1,
+    1,
+    1,
+  )
+  b.piece(
+    new T.CylinderGeometry(r, r + 0.4, 1.4, 32),
+    darkStone,
+    0,
+    0.7,
+    0,
+    1,
+    1,
+    1,
+  )
   // Traditional stepped circular hemispherical bluestone dome with ashlar courses
   const domeMat = ashlarMat.clone()
   domeMat.color = new T.Color(blueStone)
@@ -390,15 +435,31 @@ function tangTomb(parent, material, ashlarMat) {
   dome.castShadow = dome.receiveShadow = true
   parent.add(dome)
   // Stepped stone drum finial at dome crown
-  b.piece(new T.CylinderGeometry(1.5, 2.0, 0.55, 16), lightStone, 0, 5.75, 0, 1, 1, 1)
-  b.piece(new T.CylinderGeometry(0.95, 1.25, 0.5, 16), darkStone, 0, 6.2, 0, 1, 1, 1)
+  b.piece(
+    new T.CylinderGeometry(1.5, 2.0, 0.55, 16),
+    lightStone,
+    0,
+    5.75,
+    0,
+    1,
+    1,
+    1,
+  )
+  b.piece(
+    new T.CylinderGeometry(0.95, 1.25, 0.5, 16),
+    darkStone,
+    0,
+    6.2,
+    0,
+    1,
+    1,
+    1,
+  )
   // Concentric carved stone bands around the dome
   for (const ry of [1.35, 2.4, 3.6, 4.7]) {
-    const rr = (r - 0.4) * Math.sqrt(Math.max(0.06, 1 - ((ry - 1.0) / 5.0) ** 2))
-    const ring = new T.Mesh(
-      new T.TorusGeometry(rr, 0.15, 8, 36),
-      ashlarMat,
-    )
+    const rr =
+      (r - 0.4) * Math.sqrt(Math.max(0.06, 1 - ((ry - 1.0) / 5.0) ** 2))
+    const ring = new T.Mesh(new T.TorusGeometry(rr, 0.15, 8, 36), ashlarMat)
     ring.rotation.x = pi * 0.5
     ring.position.y = ry
     parent.add(ring)
@@ -444,13 +505,55 @@ function pavilion(parent, p, material) {
       hw = (p.width || 9) * 0.42
     for (const sx of [-1, 1])
       for (const sz of [-1, 1]) {
-        b.piece(pipe, pillarRed, sx * hl, 0.75 + h * 0.5, sz * hw, 0.21, h, 0.21)
+        b.piece(
+          pipe,
+          pillarRed,
+          sx * hl,
+          0.75 + h * 0.5,
+          sz * hw,
+          0.21,
+          h,
+          0.21,
+        )
       }
-    tiledRoof(parent, b, 0, 0.75 + h, (p.length || 10) + 1.4, (p.width || 9) * 0.62, 1.9)
-    tiledRoof(parent, b, 0, 2.3 + h, (p.length || 10) * 0.72, (p.width || 9) * 0.44, 1.65)
-    b.box(ink, 0, 0.7 + h, 0, (p.length || 10) * 0.86, 0.42, (p.width || 9) * 0.86)
+    tiledRoof(
+      parent,
+      b,
+      0,
+      0.75 + h,
+      (p.length || 10) + 1.4,
+      (p.width || 9) * 0.62,
+      1.9,
+    )
+    tiledRoof(
+      parent,
+      b,
+      0,
+      2.3 + h,
+      (p.length || 10) * 0.72,
+      (p.width || 9) * 0.44,
+      1.65,
+    )
+    b.box(
+      ink,
+      0,
+      0.7 + h,
+      0,
+      (p.length || 10) * 0.86,
+      0.42,
+      (p.width || 9) * 0.86,
+    )
   } else {
-    b.piece(new T.CylinderGeometry(r + 0.65, r + 1.05, 3.0, sidesN), stone, 0, -0.75, 0, 1, 1, 1)
+    b.piece(
+      new T.CylinderGeometry(r + 0.65, r + 1.05, 3.0, sidesN),
+      stone,
+      0,
+      -0.75,
+      0,
+      1,
+      1,
+      1,
+    )
     for (let i = 0; i < 8; i++) {
       const a = (i * pi) / 4
       const na = ((i + 1) * pi) / 4
@@ -605,7 +708,15 @@ function ferris42m(parent, material) {
   b.piece(pipe, axle, 0, 0, 0, 0.72, 6.2, 0.72, horizontal)
   stand.box(0xbab09d, 0, -hubY + 0.15, 0, 14.5, 2.1, 6.2)
   for (let i = 0; i < 6; i++)
-    stand.box(0xa29f98, 0, -hubY + 0.9 - i * 0.18, 3.3 + i * 0.42, 6.2, 0.35, 0.44)
+    stand.box(
+      0xa29f98,
+      0,
+      -hubY + 0.9 - i * 0.18,
+      3.3 + i * 0.42,
+      6.2,
+      0.35,
+      0.44,
+    )
   b.finish()
   stand.finish()
 
@@ -627,7 +738,12 @@ function ferris42m(parent, material) {
       if (j % 2 === 0) {
         frame.beam(enamel, 0.095, pt(a, 1.3, z), inner)
         frame.beam(axle, 0.048, pt(a + 0.22, 1.2, -z), inner)
-        frame.beam(enamel, 0.085, pt(a, R * 0.4, z), pt(a + (pi * 2) / 14, R * 0.4, z))
+        frame.beam(
+          enamel,
+          0.085,
+          pt(a, R * 0.4, z),
+          pt(a + (pi * 2) / 14, R * 0.4, z),
+        )
         frame.sphere(brass, ...pt(a, R, z * 1.04), 0.19, 0.19, 0.11)
       }
     }
@@ -665,8 +781,26 @@ function swingCarousel(parent, material) {
   const metal = new T.MeshStandardMaterial({ metalness: 0.42, roughness: 0.35 })
   const b = parts(parent, metal),
     stand = parts(parent, material)
-  stand.piece(new T.CylinderGeometry(7.2, 7.6, 0.7, 24), 0xa8a39a, 0, 0.15, 0, 1, 1, 1)
-  b.piece(new T.CylinderGeometry(1.15, 1.55, 10.6, 16), enamel, 0, 5.8, 0, 1, 1, 1)
+  stand.piece(
+    new T.CylinderGeometry(7.2, 7.6, 0.7, 24),
+    0xa8a39a,
+    0,
+    0.15,
+    0,
+    1,
+    1,
+    1,
+  )
+  b.piece(
+    new T.CylinderGeometry(1.15, 1.55, 10.6, 16),
+    enamel,
+    0,
+    5.8,
+    0,
+    1,
+    1,
+    1,
+  )
   b.piece(new T.CylinderGeometry(1.3, 1.3, 0.65, 16), brass, 0, 1.0, 0, 1, 1, 1)
   b.finish()
   stand.finish()
@@ -681,31 +815,48 @@ function swingCarousel(parent, material) {
   crown.add(canopy)
   const trim = new T.Mesh(
     new T.TorusGeometry(6.5, 0.22, 10, 32),
-    new T.MeshStandardMaterial({ color: brass, metalness: 0.5, roughness: 0.32 }),
+    new T.MeshStandardMaterial({
+      color: brass,
+      metalness: 0.5,
+      roughness: 0.32,
+    }),
   )
   trim.rotation.x = pi * 0.5
   crown.add(trim)
 
   const chairCount = 16
-  const chainMat = new T.MeshStandardMaterial({ color: 0x444c4d, metalness: 0.65, roughness: 0.38 })
+  const chainMat = new T.MeshStandardMaterial({
+    color: 0x444c4d,
+    metalness: 0.65,
+    roughness: 0.38,
+  })
   const chairColors = [0x3b7285, 0xd8a346, 0xa84336, 0x3b7a62]
   const pivots = []
   for (let i = 0; i < chairCount; i++) {
     const a = (i * pi * 2) / chairCount
     const pivot = group(crown, Math.sin(a) * 5.7, -0.05, Math.cos(a) * 5.7)
     pivot.rotation.y = a
-    const chain = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 5.8, 6), chainMat)
+    const chain = new T.Mesh(
+      new T.CylinderGeometry(0.03, 0.03, 5.8, 6),
+      chainMat,
+    )
     chain.position.y = -2.9
     pivot.add(chain)
     const seat = new T.Mesh(
       new T.BoxGeometry(0.75, 0.22, 0.62),
-      new T.MeshStandardMaterial({ color: chairColors[i % 4], roughness: 0.55 }),
+      new T.MeshStandardMaterial({
+        color: chairColors[i % 4],
+        roughness: 0.55,
+      }),
     )
     seat.position.y = -5.85
     pivot.add(seat)
     const back = new T.Mesh(
       new T.BoxGeometry(0.75, 0.72, 0.14),
-      new T.MeshStandardMaterial({ color: chairColors[i % 4], roughness: 0.55 }),
+      new T.MeshStandardMaterial({
+        color: chairColors[i % 4],
+        roughness: 0.55,
+      }),
     )
     back.position.set(0, -5.5, -0.28)
     pivot.add(back)
@@ -733,7 +884,11 @@ function miniCarousel(parent) {
   const spin = group(parent, 0, 0.45, 0)
   const pole = new T.Mesh(
     new T.CylinderGeometry(0.65, 0.75, 4.4, 14),
-    new T.MeshStandardMaterial({ color: brass, metalness: 0.4, roughness: 0.35 }),
+    new T.MeshStandardMaterial({
+      color: brass,
+      metalness: 0.4,
+      roughness: 0.35,
+    }),
   )
   pole.position.y = 2.2
   spin.add(pole)
@@ -764,7 +919,9 @@ function miniCarousel(parent) {
   }
   return (t) => {
     spin.rotation.y = t * 0.55
-    horses.forEach((h, i) => (h.position.y = 1.45 + 0.35 * Math.sin(t * 2.2 + i)))
+    horses.forEach(
+      (h, i) => (h.position.y = 1.45 + 0.35 * Math.sin(t * 2.2 + i)),
+    )
   }
 }
 
@@ -812,14 +969,27 @@ function buildPond(scene, clock, ashlarMat) {
   mound.position.set(cx, yW - 0.14, cz)
   mound.receiveShadow = true
   scene.add(mound)
-  const rockMat = new T.MeshStandardMaterial({ color: 0x868176, roughness: 0.94 })
-  const reedMat = new T.MeshStandardMaterial({ color: 0x456433, roughness: 0.9, side: T.DoubleSide })
-  const plumeMat = new T.MeshStandardMaterial({ color: 0x8e6b44, roughness: 0.95 })
+  const rockMat = new T.MeshStandardMaterial({
+    color: 0x868176,
+    roughness: 0.94,
+  })
+  const reedMat = new T.MeshStandardMaterial({
+    color: 0x456433,
+    roughness: 0.9,
+    side: T.DoubleSide,
+  })
+  const plumeMat = new T.MeshStandardMaterial({
+    color: 0x8e6b44,
+    roughness: 0.95,
+  })
   const reedParts = []
   const plumeParts = []
   for (let i = 0; i < 12; i++) {
     const a = (i * pi * 2) / 12 + 0.18
-    const rk = new T.Mesh(new T.DodecahedronGeometry(0.75 + (i % 3) * 0.28, 1), rockMat)
+    const rk = new T.Mesh(
+      new T.DodecahedronGeometry(0.75 + (i % 3) * 0.28, 1),
+      rockMat,
+    )
     rk.scale.set(1.25, 0.56, 0.95)
     rk.position.set(cx + Math.cos(a) * 5.75, yW + 0.08, cz + Math.sin(a) * 4.55)
     rk.rotation.set(0.1 * (i % 3), a, 0.08)
@@ -846,7 +1016,11 @@ function buildPond(scene, clock, ashlarMat) {
     }
   }
   // accent boulders on top of islet for natural silhouette
-  for (const [ox, oz, sc] of [[-1.6, -0.4, 0.95], [1.8, 0.6, 0.75], [0.2, -1.2, 0.65]]) {
+  for (const [ox, oz, sc] of [
+    [-1.6, -0.4, 0.95],
+    [1.8, 0.6, 0.75],
+    [0.2, -1.2, 0.65],
+  ]) {
     const cap = new T.Mesh(new T.DodecahedronGeometry(sc, 1), rockMat)
     cap.scale.set(1.3, 0.62, 1.0)
     cap.position.set(cx + ox, yW + 1.48, cz + oz)
@@ -864,7 +1038,10 @@ function buildPond(scene, clock, ashlarMat) {
 
   // Graceful white swans with curved S-necks & folded wings
   const swans = []
-  const swanWhite = new T.MeshStandardMaterial({ color: 0xf6f2ea, roughness: 0.55 })
+  const swanWhite = new T.MeshStandardMaterial({
+    color: 0xf6f2ea,
+    roughness: 0.55,
+  })
   const beak = new T.MeshStandardMaterial({ color: 0xd0762e, roughness: 0.55 })
   const neckGeo = new T.TubeGeometry(
     new T.CatmullRomCurve3([
@@ -910,7 +1087,11 @@ function buildPond(scene, clock, ashlarMat) {
       const a = time * sw.speed + sw.phase
       const x = cx + Math.cos(a) * sw.rX
       const z = cz + Math.sin(a) * sw.rZ
-      sw.mesh.position.set(x, yW + 0.02 + 0.015 * Math.sin(time * 2.1 + sw.phase), z)
+      sw.mesh.position.set(
+        x,
+        yW + 0.02 + 0.015 * Math.sin(time * 2.1 + sw.phase),
+        z,
+      )
       sw.mesh.rotation.y = Math.atan2(-Math.sin(a) * sw.rX, Math.cos(a) * sw.rZ)
     }
   }
@@ -978,36 +1159,6 @@ function makeRoofGeo(pts, topY, pitchH = 1.65) {
   return geo
 }
 
-// Yunnan-style Asian Elephant shelter pavilion inside Elephant Main yard
-function buildElephantShelter(scene, height, material, roofMat) {
-  const pts = ENCLOSURES.elephant_main.pts
-  const cx = pts.reduce((s, p) => s + p[0], 0) / pts.length
-  const cz = pts.reduce((s, p) => s + p[1], 0) / pts.length
-  const g = group(scene, cx - 12, height(cx - 12, cz + 14), cz + 14)
-  g.rotation.y = 0.25
-  const b = parts(g, material)
-  b.box(0xd5c9b6, 0, 2.2, 0, 12.5, 4.4, 7.2)
-  // 3 dark arched interior bays facing north toward visitors
-  for (const ox of [-3.6, 0, 3.6]) {
-    b.box(0x282522, ox, 1.55, -3.55, 2.35, 3.1, 0.3)
-    b.box(0x8c7b67, ox, 3.22, -3.62, 2.65, 0.3, 0.35)
-  }
-  b.finish()
-  const rGeo = makeRoofGeo(
-    [
-      [-7.1, -4.4],
-      [7.1, -4.4],
-      [7.1, 4.4],
-      [-7.1, 4.4],
-    ],
-    4.35,
-    1.85,
-  )
-  const rMesh = new T.Mesh(rGeo, roofMat)
-  rMesh.castShadow = rMesh.receiveShadow = true
-  g.add(rMesh)
-}
-
 export function buildArchitecture(scene, height, clock = { value: 0 }) {
   const material = weathered()
   const ashlarTex = ashlarStone()
@@ -1027,11 +1178,7 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
     side: T.DoubleSide,
   })
 
-  // 1. East Gate (正门, way/1568685088)
-  const eg = MONUMENTS.gates.east_entry
-  const eastGate = group(scene, eg.center[0], height(...eg.center), eg.center[1])
-  eastGate.rotation.y = -eg.rot
-  arch(eastGate, '昆明动物园', material, 1.0, false)
+  buildEntrance(scene, parts, material, ashlarMat)
 
   // 2. North Gate (北门, node/11597420167)
   const ng = MONUMENTS.gates.north
@@ -1070,7 +1217,7 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
   }
 
   // 8. Asian Elephant Shelter Pavilion inside way/1137593406
-  buildElephantShelter(scene, height, material, roofMat)
+  habitatDetails(scene, parts, material)
 
   // 9. 42-Meter Ferris Wheel (node/9509730390)
   const fw = RIDES.ferris
@@ -1098,9 +1245,13 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
   for (const b of BUILDINGS) {
     const minY = Math.min(...b.pts.map(([x, z]) => height(x, z))) - 0.8
     const style = b.style || 'park'
+    if (b.id === 1137593417)
+      primateFront(scene, b.pts, minY + b.h + 0.8, parts, material)
     if (!styleGroups.has(style)) styleGroups.set(style, [])
     styleGroups.get(style).push(makeWallGeo(b.pts, minY, b.h + 0.8))
-    roofGeos.push(makeRoofGeo(b.pts, minY + b.h + 0.8, style === 'theatre' ? 2.1 : 1.35))
+    roofGeos.push(
+      makeRoofGeo(b.pts, minY + b.h + 0.8, style === 'theatre' ? 2.1 : 1.35),
+    )
   }
   for (const [style, geos] of styleGroups.entries()) {
     const wallTex = parkFacade(style)
@@ -1124,8 +1275,16 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
   }
 
   // Ming Dynasty City Wall remnant (way/733269575) with ashlar masonry
-  const cwMin = Math.min(...MONUMENTS.city_wall.pts.map(([x, z]) => height(x, z))) - 0.9
-  const cwWall = extrudePoly(MONUMENTS.city_wall.pts, cwMin, 6.0, 0x867f73, null, 0x6f695f)
+  const cwMin =
+    Math.min(...MONUMENTS.city_wall.pts.map(([x, z]) => height(x, z))) - 0.9
+  const cwWall = extrudePoly(
+    MONUMENTS.city_wall.pts,
+    cwMin,
+    6.0,
+    0x867f73,
+    null,
+    0x6f695f,
+  )
   const cwMesh = new T.Mesh(cwWall.wall, ashlarMat)
   cwMesh.castShadow = cwMesh.receiveShadow = true
   scene.add(cwMesh)

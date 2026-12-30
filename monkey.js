@@ -1,3 +1,4 @@
+import { buildClimbingFrames, buildSafetyRail } from './hill-details.js'
 import * as T from 'three'
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js'
 import { grain, hide } from './materials.js'
@@ -7,7 +8,7 @@ import { LEVELS, pip, signedPolyDist } from './park.js'
 // 1:1 OpenStreetMap double contours for Kunming Zoo Monkey Hill:
 // - Outer retaining wall: way/1137593421 (44.8 x 24.9 m, 833 m2)
 // - Inner rock mass:      way/1254790749 (37.6 x 17.9 m, 485 m2)
-// - Measured moat width:  3.2 - 3.8 m (median 3.6 m)
+// - Plan gap between contours:  3.2 - 3.8 m (median 3.5 m)
 // © OpenStreetMap contributors, ODbL 1.0
 const [cx, cz] = MONKEY_HILL.center
 const rel = (poly) => poly.map(([x, z]) => [x - cx, z - cz])
@@ -20,9 +21,9 @@ export const MONKEY_INFO = Object.freeze({
   wallRel: rel(MONKEY_HILL.wall),
   rockRel: rel(MONKEY_HILL.rock),
   ditchDepth: 3.4,
-  summit: 3.9, // above viewing deck (~7.3 m above moat floor)
+  summit: 1.5, // local relief and installation heights are estimated from photographs
   deckOffset: 0.06,
-  islandOffset: -0.25, // slight recessed rim around rock base above moat wall
+  islandOffset: -0.95, // exposed earth of the southeast platform
   railHeight: 0.98,
 })
 
@@ -151,340 +152,420 @@ function collarGeo(inner, outer, y, repeat = 8) {
   return geo
 }
 
-// Limestone karst grotto conforming 1:1 to OSM way/1254790749 (37.6 x 17.9 m curved island).
+// Work in the island's own frame. +u goes SE towards the climbing tower,
+// +v faces the visitor at the jump stop. Only the mapped outlines are fixed.
+// The broken red cliffs, recessed earth and back pool follow the photo series:
+// https://commons.wikimedia.org/wiki/File:昆明动物园-猴山_2024-12-15_01.jpg
+// https://www.cnr.cn/yn/yaowen/20240127/t20240127_526573889.shtml
+const { cos, sin, min, max, abs } = Math
+const { smoothstep } = T.MathUtils
+const pond = { u: -0.4, v: -4.7, y: -0.7, rx: 3.65, rz: 2.04 }
+
 function grotto(root, sand) {
-  const { rockRel, summit, islandOffset, axisRad } = MONKEY_INFO
+  const { rockRel, summit, islandOffset, axisRad, ditchDepth } = MONKEY_INFO
+  const shape = rockRel.map(([x, z]) => [
+    x * cos(axisRad) + z * sin(axisRad),
+    z * cos(axisRad) - x * sin(axisRad),
+  ])
   const material = new T.MeshStandardMaterial({
     map: sand,
     bumpMap: sand,
-    bumpScale: 0.085,
+    bumpScale: 0.05,
     vertexColors: true,
     roughness: 0.94,
   })
-  const xs = rockRel.map((p) => p[0])
-  const zs = rockRel.map((p) => p[1])
-  const minX = Math.min(...xs) - 1.2,
-    maxX = Math.max(...xs) + 1.2
-  const minZ = Math.min(...zs) - 1.2,
-    maxZ = Math.max(...zs) + 1.2
-  const cX = (minX + maxX) * 0.5,
-    cZ = (minZ + maxZ) * 0.5
-  const halfX = (maxX - minX) * 0.5,
-    halfZ = (maxZ - minZ) * 0.5
-  const y0 = -1.6
-  const yTop = summit + 0.9
-  const spanY = yTop - y0
-
-  // Oriented crag peaks along the elongated major axis (~38 deg)
-  const ux = Math.cos(axisRad),
-    uz = Math.sin(axisRad)
-  const vx = -uz,
-    vz = ux
-  const peaks = [
-    [-11.2, -0.6, 5.4, 4.6, 3.1],
-    [-4.5, 1.0, 6.2, 5.2, summit + 0.35],
-    [2.6, -0.9, 5.8, 4.9, 3.55],
-    [9.2, 0.8, 5.5, 4.6, 2.95],
-    [13.4, -0.4, 3.8, 3.5, 2.05],
+  // Plane intersections produce steep, split faces. A height field alone
+  // would seal the recesses in the cliffs above the dry moat.
+  const ridges = [
+    [-15, -1, 2.4, 3.6, 0.85],
+    [-12, 2.4, 2.9, 1.8, 0.54],
+    [-9.3, -0.1, 3.8, 3.7, 1.15],
+    [-5.3, 2.1, 2.4, 2.2, 1.32],
+    [-4.3, -3.8, 1.25, 2.5, 0.52],
+    [-2.8, 4.2, 1.4, 1.25, 1.28],
+    [-2.55, 0.25, 1.5, 2.15, 0.44],
+    [1.2, 2.55, 1.55, 1.65, 0.42],
+    [4.8, -5.65, 2.55, 1.38, 0.4],
+    [11, -4.9, 2.8, 1.8, 0.37],
+    [13.7, 0.1, 2.15, 2.17, -0.05],
+    [15.9, -2.6, 1.45, 1.75, 0.72],
+    [-8.8, -7, 3.9, 1.45, 0.48],
+    [-0.48, -8.64, 3.7, 1.2, 0.45],
   ]
-
-  // Shallow recessed rock alcoves on the front/rear faces ("洞穴较多")
-  // rather than punching rectangular holes straight through the ridge spine.
-  const caves = [
-    [-6.2, 3.8, 1.55, 1.35],
-    [5.8, 3.6, 1.65, 1.3],
-    [0.0, -3.9, 1.5, 1.25],
-    [9.4, -2.8, 1.35, 1.15],
-  ]
-
-  const size = 58
-  const surface = new MarchingCubes(size, material, false, false, 64000)
+  const size = 84
+  const surface = new MarchingCubes(size, material, false, false, 100000)
   const field = surface.field
   surface.isolation = 0
-
+  field.fill(-4)
+  const width = 42,
+    depth = 23,
+    top = summit + 0.6,
+    bottom = -ditchDepth - 0.36
+  const span = top - bottom
   for (let k = 0; k < size; k++) {
-    const z = cZ + ((2 * k) / size - 1) * halfZ
+    const v = (k / size - 0.5) * depth - 2
     for (let i = 0; i < size; i++) {
-      const x = cX + ((2 * i) / size - 1) * halfX
-      const sd = signedPolyDist(x, z, rockRel)
-      if (sd > 1.2) {
-        for (let j = 0; j < size; j++) field[i + size * (j + size * k)] = -4
-        continue
+      const u = (i / size - 0.5) * width
+      const sd = signedPolyDist(u, v, shape)
+      if (sd > 0.7) continue
+      let h = islandOffset
+      for (const [x, z, rx, rz, elevation] of ridges) {
+        const a = abs(u - x) / rx,
+          b = abs(v - z) / rz
+        const d = max(a, b, 0.74 * (a + b))
+        h = max(h, elevation - max(0.27 * d, (d - 0.59) * 3.1))
       }
-      const u = x * ux + z * uz
-      const v = x * vx + z * vz
-      let crown = islandOffset + 0.45
-      for (const [pu, pv, ru, rv, h] of peaks) {
-        const a = (u - pu) / ru
-        const b = (v - pv) / rv
-        const dome = h * (1 - a * a * 0.78 - b * b * 0.88)
-        if (dome > crown) crown = dome
-      }
-      const edgeScale = Math.min(1, Math.max(0, -sd / 2.2))
-      crown = islandOffset + (crown - islandOffset) * (0.28 + 0.72 * edgeScale)
-      const seam =
-        0.16 * Math.sin(x * 1.15 + z * 0.85) +
-        0.22 * Math.cos(x * 0.68 - z * 1.05) +
-        0.12 * Math.sin(u * 0.55) * Math.cos(v * 0.9)
+      const grate = sin(u * 1.5 + 0.6 * v) + cos(v * 2.25 - 0.6 * u)
+      const terrace = 1 - smoothstep(Math.hypot(u - 7.4, v), 3.6, 5.55)
+      const poolDist = Math.hypot(
+        (u - pond.u) / pond.rx,
+        (v - pond.v) / pond.rz,
+      )
+      const hollow = 1 - smoothstep(poolDist, 0.82, 1.22)
+      const grit = sin(3.55 * u + v) * cos(v * 4.9 - u * 0.81)
+      const scars = abs(sin(1.92 * u - 0.48 * v + 0.12 * grate))
+      h += 0.22 * grate + 0.18 * grit - 0.48 * max(0, 1 - 5 * scars)
+      h += terrace * (islandOffset + 0.035 * grate - h)
+      h +=
+        hollow * (pond.y - 0.24 + min(0.9, max(0, poolDist - 0.83) * 2.8) - h)
+      const roughness = 1 - max(terrace, hollow)
+      const nearEdge = 1 - smoothstep(-sd, 0.4, 2.4)
+      // Three alcoves open laterally. Their mouths meet the cliff face.
+      const entrance = min(
+        Math.hypot((u + 7.8) / 1.22, (v - 4.9) / 2.6),
+        Math.hypot((u + 0.4) / 1.05, (v - 6.1) / 2.95),
+        Math.hypot((u - 12.2) / 0.98, (v - 4.45) / 2.1),
+      )
       for (let j = 0; j < size; j++) {
-        const y = y0 + (j * spanY) / size
-        const fracture =
-          0.16 * Math.sin(3.8 * y + seam * 4.5) +
-          0.14 * Math.cos(z * 2.6 + x * 0.75 * y) +
-          0.11 * Math.sin(x * 2.9 - z * 0.65 + y)
-        let carved = Math.min(
-          crown + seam + 0.3 * fracture - y,
-          -sd - 0.12 + 0.2 * fracture,
-          y - (islandOffset - 1.1),
+        const y = bottom + (j / size) * span
+        const seam = abs(sin(2.47 * u + 0.69 * v + y * 0.25 + 0.38 * grate))
+        const band =
+          0.08 * cos(y * 5.63 + grate) + 0.06 * sin(y * 8.1 + u * 0.79)
+        const cracks = 0.11 * grit + band + 0.62 * max(0, 1 - seam * 4)
+        const outward = -sd - 0.17 - 0.13 * grate - cracks * nearEdge
+        const overhang = max(entrance, (abs(y + 2.52) - 0.25) / 0.83)
+        const roof = h - y + 0.31 * roughness * band
+        field[i + size * (j + size * k)] = min(
+          outward,
+          roof,
+          summit - y,
+          overhang - 1 + 0.14 * band,
         )
-        for (const [cu, cv, rH, rY] of caves) {
-          const du = (u - cu) / rH
-          const dv = (v - cv) / 2.6
-          const dy = (y - (islandOffset + 0.7)) / rY
-          const cavity = du * du + dv * dv + dy * dy - 1 + 0.15 * fracture
-          if (cavity < carved) carved = cavity
-        }
-        field[i + size * (j + size * k)] = carved
       }
     }
   }
   surface.update()
-  const geo = new T.BufferGeometry()
+  const g = new T.BufferGeometry(),
+    count = surface.count
   const p = surface.geometry.attributes.position.array
-  const verts = [],
-    uv = [],
-    colors = []
-  for (let i = 0; i < surface.count * 3; i += 3) {
-    const x = cX + p[i] * halfX
-    const y = y0 + ((p[i + 1] + 1) * spanY) / 2
-    const z = cZ + p[i + 2] * halfZ
-    verts.push(x, y, z)
-    uv.push(x * 0.075 + z * 0.055, y * 0.14 - z * 0.025)
-    const ia = Math.max(0, Math.min(size - 1, Math.floor(((p[i] + 1) * size) / 2)))
-    const ib = Math.max(0, Math.min(size - 1, Math.floor(((p[i + 1] + 1) * size) / 2)))
-    const ic = Math.max(0, Math.min(size - 1, Math.floor(((p[i + 2] + 1) * size) / 2)))
-    let blocked = 0
-    for (let q = 3; q <= 18; q += 3)
-      if (ib + q < size && field[ia + size * (ib + q + size * ic)] > 0) blocked++
-    const vein =
-      0.08 * Math.sin(z * 2.5 + 1.4 * x) +
-      0.1 * Math.cos(x * 3.8 + y * 1.4) +
-      0.06 * Math.sin(y * 16 + x)
-    const strata = 0.075 * Math.sin(y * 7.8 + 0.45 * x) + 0.035 * Math.cos(y * 14.5 - z * 0.5)
+  const positions = new Float32Array(count * 3),
+    colors = new Float32Array(count * 3),
+    uv = new Float32Array(count * 2)
+  const cell = (n) => max(0, min(size - 1, Math.round((n + 1) * size * 0.5)))
+  for (let i = 0; i < count; i++) {
+    const at = i * 3,
+      a = p[at],
+      b = p[at + 1],
+      c = p[at + 2]
+    const u = (a * width) / 2,
+      y = bottom + ((b + 1) * span) / 2,
+      v = (c * depth) / 2 - 2
+    positions.set([u, y, v], at)
+    uv.set([0.13 * u + 0.057 * v, 0.16 * y - 0.109 * v], 2 * i)
+    const x = cell(a),
+      j = cell(b),
+      z = cell(c)
+    let covered = 0
+    for (let d = 3; d <= 24; d += 3)
+      if (j + d < size && field[x + size * (j + d + size * z)] > 0) covered++
+    const darkVein = max(0, 1 - abs(sin(u * 3.25 + v * 1.46 + y * 0.37)) * 5)
+    const mineral =
+      0.085 * cos(u * 1.73 + v * 3.88) +
+      0.084 * sin(y * 8.1 + u * 1.4 + v * 2.2)
+    const split = abs(
+      sin(
+        2.47 * u +
+          0.69 * v +
+          y * 0.25 +
+          0.38 * (sin(u * 1.5 + 0.6 * v) + cos(v * 2.25 - 0.6 * u)),
+      ),
+    )
+    const cliff = 1 - smoothstep(y, -1.85, -0.36)
+    const oxide =
+      0.68 + 0.12 * smoothstep(y, -ditchDepth, 0.9) + mineral - 0.24 * darkVein
     const value =
-      (0.70 + 0.17 * Math.max(0, y / summit) + vein + strata) *
-      Math.max(0.14, 1 - blocked * 0.18)
-    const moss = Math.max(0, -z * 0.03 + 0.18) * Math.max(0, 1 - y / 2.2) * 0.14
-    colors.push(value * (0.90 - moss * 0.35), value * (0.93 + moss * 0.25), value * (0.99 - moss * 0.45))
+      oxide *
+      max(0.1, 1 - 0.16 * covered) *
+      (1 - 0.31 * cliff) *
+      (1 - 0.49 * max(0, 1 - 5 * split))
+    colors.set([value, 0.565 * value, 0.48 * value], at)
   }
-  for (const [k, a, n] of [
-    ['position', verts, 3],
-    ['uv', uv, 2],
-    ['color', colors, 3],
-  ])
-    geo.setAttribute(k, new T.Float32BufferAttribute(a, n))
-  geo.computeVertexNormals()
+  g.setAttribute('position', new T.BufferAttribute(positions, 3))
+  g.setAttribute('uv', new T.BufferAttribute(uv, 2))
+  g.setAttribute('color', new T.BufferAttribute(colors, 3))
+  g.computeVertexNormals()
   surface.geometry.dispose()
-  return mesh(root, geo, material)
+  return mesh(root, g, material)
+}
+
+// Angular chunks sit partially buried in the ledges. Reuse one instanced
+// geometry to keep the weathered surface detail inexpensive at walking range.
+function scree(root, ground, sand) {
+  const stone = new T.DodecahedronGeometry(1, 0)
+  const p = stone.attributes.position
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i),
+      y = p.getY(i),
+      z = p.getZ(i)
+    const scale = 0.82 + 0.22 * cos(9 * x - 5 * y + 8 * z)
+    p.setXYZ(i, scale * x, scale * y, scale * z)
+  }
+  stone.computeVertexNormals()
+  const rubble = new T.InstancedMesh(
+    stone,
+    new T.MeshStandardMaterial({
+      map: sand,
+      bumpMap: sand,
+      bumpScale: 0.032,
+      roughness: 0.94,
+    }),
+    330,
+  )
+  const piece = new T.Object3D()
+  let seed = 579
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  const colors = [0xfaa487, 0xde8f7b, 0xebac8a, 0xb88072, 0xf6b593]
+  const stoneAt = (x, y, z, w, h, d) => {
+    piece.position.set(x, y - 0.16 * h, z)
+    piece.rotation.set(
+      0.45 * random(),
+      random() * Math.PI,
+      -0.35 + 0.7 * random(),
+    )
+    piece.scale.set(w, h, d)
+    piece.updateMatrix()
+    rubble.setColorAt(
+      rubble.count,
+      new T.Color(colors[Math.floor(random() * colors.length)]),
+    )
+    rubble.setMatrixAt(rubble.count++, piece.matrix)
+  }
+  rubble.count = 0
+  // A scatter of small scree deposits concentrated where the cliff foot
+  // meets the dry ditch. Keep the broad central apron open.
+  const { rockRel, axisRad, ditchDepth } = MONKEY_INFO
+  rockRel.forEach(([x, z], i) => {
+    const [xx, zz] = rockRel[(i + 1) % rockRel.length]
+    for (let t = 0; t < 1; t += 0.13) {
+      const X = x + t * (xx - x),
+        Z = z + t * (zz - z)
+      const r = 0.027 + random() ** 3 * 0.162
+      stoneAt(
+        (X * cos(axisRad) + Z * sin(axisRad)) * 1.045,
+        -ditchDepth + 0.025,
+        (Z * cos(axisRad) - X * sin(axisRad)) * 1.045,
+        r,
+        r * 0.77,
+        r * 0.89,
+      )
+    }
+  })
+  for (let i = 0; i < 170; i++) {
+    const x = random() * 29 - 14.5,
+      z = random() * 11 - 6
+    if (
+      Math.hypot(x - 7.4, z) < 3.5 ||
+      Math.hypot((x - pond.u) / pond.rx, (z - pond.v) / pond.rz) < 1.25
+    )
+      continue
+    const hit = ground(x, z)
+    if (!hit || hit.face.normal.y < 0.52) continue
+    const r = 0.065 + random() ** 2 * 0.6
+    stoneAt(x, hit.point.y, z, r, r * (0.7 + random()), r * 0.85)
+  }
+  rubble.castShadow = rubble.receiveShadow = true
+  root.add(rubble)
+  return rubble
+}
+
+function retainingConcrete() {
+  const canvas = document.createElement('canvas')
+  canvas.width = 512
+  canvas.height = 256
+  const c = canvas.getContext('2d')
+  let s = 328
+  const r = () => (s = (s * 16807) % 2147483647) / 2147483647
+  c.fillStyle = '#a49e93'
+  c.fillRect(0, 0, 512, 256)
+  // Long water runnels under the concrete cap with darker damp patches.
+  for (let i = 0; i < 60; i++) {
+    const x = 512 * r(),
+      depth = 24 + 190 * r() ** 3
+    const shade = c.createLinearGradient(0, 0, 0, depth)
+    shade.addColorStop(0, '#1e211c77')
+    shade.addColorStop(1, '#2f302900')
+    c.fillStyle = shade
+    for (let j = 0; j < 12; j++)
+      c.fillRect(x + r() * 28, 0, 1 + r() * 5, depth * (0.64 + 0.5 * r()))
+  }
+  for (let i = 0; i < 880; i++) {
+    c.fillStyle = r() < 0.32 ? '#eee4bf0f' : '#392d2714'
+    c.fillRect(r() * 512, 0, r() * 5, 6 + r() ** 2 * 232)
+  }
+  for (let y = 14; y < 255; y += 85) {
+    c.fillStyle = '#38372f58'
+    c.fillRect(0, y, 512, 1)
+    c.fillStyle = '#eee6dc8a'
+    c.fillRect(0, y + 1, 512, 1)
+  }
+  const grime = c.createLinearGradient(0, 170, 0, 256)
+  grime.addColorStop(0, '#66351c00')
+  grime.addColorStop(1, '#522709a6')
+  c.fillStyle = grime
+  c.fillRect(0, 170, 512, 86)
+  const map = new T.CanvasTexture(canvas)
+  map.colorSpace = T.SRGBColorSpace
+  map.wrapS = T.RepeatWrapping
+  return new T.MeshStandardMaterial({
+    map,
+    roughness: 0.92,
+    bumpMap: map,
+    bumpScale: 0.019,
+    side: T.DoubleSide,
+  })
 }
 
 export function monkeyStudy(scene, _s, macaque) {
-  const { wallRel, rockRel, ditchDepth, deckOffset, islandOffset, railHeight, axisRad, summit } =
-    MONKEY_INFO
+  const { wallRel, ditchDepth, deckOffset, axisRad } = MONKEY_INFO
   const root = new T.Group()
   root.name = 'Monkey Hill (OSM way/1137593421 & way/1254790749)'
   root.position.set(cx, LEVELS.monkeyDeck, cz)
   scene.add(root)
-
   const sand = grain('sand')
   sand.repeat.set(2, 2)
-  const surf = (color, rough = 0.92) =>
+  const surf = (color) =>
     new T.MeshStandardMaterial({
       map: sand,
       bumpMap: sand,
-      bumpScale: 0.025,
+      bumpScale: 0.026,
       color,
-      roughness: rough,
+      roughness: 0.92,
       side: T.DoubleSide,
     })
-
-  const concrete = surf(0xcfd3cf, 0.9)
-  const innerRockMat = surf(0xa4a199, 0.95)
-  const paving = surf(0xd9dcd7, 0.88)
-  const moatMat = surf(0x6c6559, 0.72)
-  const iron = new T.MeshStandardMaterial({
-    color: 0x2f3b38,
-    metalness: 0.48,
-    roughness: 0.56,
-  })
-  const wood = new T.MeshStandardMaterial({
-    color: 0x7c5b3e,
-    roughness: 0.94,
-  })
-
-  const deckY = deckOffset
-  const moatY = -ditchDepth
-  const islandY = islandOffset
-
-  // Outer viewing promenade collar around real retaining wall (3.8 m wide)
+  const concrete = retainingConcrete(),
+    paving = surf(0xdbebf9)
   const outerRim = offsetPoly(wallRel, 3.8)
   const curbOuter = offsetPoly(wallRel, 0.42)
-  mesh(root, collarGeo(wallRel, outerRim, deckY, 9), paving)
-  // Low concrete safety curb right on the wall edge
-  mesh(root, wallRibbon(curbOuter, deckY, deckY + 0.24, 6, true), concrete)
-  mesh(root, wallRibbon(wallRel, deckY, deckY + 0.24, 6, false), concrete)
-  mesh(root, collarGeo(wallRel, curbOuter, deckY + 0.24, 6), concrete)
+  mesh(root, collarGeo(wallRel, outerRim, deckOffset, 9), paving)
+  mesh(
+    root,
+    wallRibbon(curbOuter, deckOffset, deckOffset + 0.24, 6, true),
+    paving,
+  )
+  mesh(
+    root,
+    wallRibbon(wallRel, deckOffset, deckOffset + 0.24, 6, false),
+    paving,
+  )
+  mesh(root, collarGeo(wallRel, curbOuter, deckOffset + 0.24, 6), paving)
+  const wall = wallRibbon(wallRel, -ditchDepth, deckOffset, 7)
+  const tex = wall.attributes.uv
+  for (let i = 1; i < tex.count; i += 2) tex.setY(i, 1)
+  mesh(root, wall, concrete)
+  mesh(root, flatPolyGeo(wallRel, -ditchDepth, 8), surf(0x875541))
+  buildSafetyRail(root, wallRel, offsetPoly, deckOffset)
 
-  // Vertical outer retaining wall dropping 3.4 m down to moat floor
-  mesh(root, wallRibbon(wallRel, moatY, deckY, 7, false), concrete)
-  // Moat floor matching exact outer wall polygon
-  mesh(root, flatPolyGeo(wallRel, moatY, 8), moatMat)
-  // Subtle damp shallow water ring inside moat bottom
-  const waterMat = new T.MeshStandardMaterial({
-    color: 0x4f645e,
-    roughness: 0.16,
-    metalness: 0.15,
-    transparent: true,
-    opacity: 0.62,
-  })
-  const waterRing = mesh(root, flatPolyGeo(wallRel, moatY + 0.12, 10), waterMat)
-  waterRing.castShadow = false
-
-  // Inner karst island retaining base & top apron
-  mesh(root, wallRibbon(rockRel, moatY, islandY, 7, true), innerRockMat)
-  mesh(root, flatPolyGeo(rockRel, islandY, 9), surf(0xbcb29b, 0.94))
-
-  // Iron perimeter railing following exact 20-vertex curved retaining wall
-  const railPoly = offsetPoly(wallRel, 0.21)
-  const postMatrices = []
-  const railSegs = []
-  const dummy = new T.Object3D()
-  const up = new V(0, 1, 0)
-  for (let i = 0; i < railPoly.length; i++) {
-    const [ax, az] = railPoly[i]
-    const [bx, bz] = railPoly[(i + 1) % railPoly.length]
-    const len = Math.hypot(bx - ax, bz - az)
-    const steps = Math.max(1, Math.round(len / 1.85))
-    for (let s = 0; s < steps; s++) {
-      const t = s / steps
-      const px = ax + (bx - ax) * t
-      const pz = az + (bz - az) * t
-      dummy.position.set(px, deckY + railHeight * 0.5, pz)
-      dummy.quaternion.identity()
-      dummy.scale.set(1, 1, 1)
-      dummy.updateMatrix()
-      postMatrices.push(dummy.matrix.clone())
-    }
-    for (const h of [railHeight, 0.54]) {
-      const A = new V(ax, deckY + h, az)
-      const B = new V(bx, deckY + h, bz)
-      const mid = A.clone().lerp(B, 0.5)
-      dummy.position.copy(mid)
-      dummy.quaternion.setFromUnitVectors(up, B.clone().sub(A).normalize())
-      dummy.scale.set(1, A.distanceTo(B) + 0.04, 1)
-      dummy.updateMatrix()
-      railSegs.push(dummy.matrix.clone())
-    }
+  // Build and raycast in local island coordinates; rotate the assembled group
+  // onto the georeferenced long axis only once everything has been grounded.
+  const island = new T.Group()
+  const hill = grotto(island, sand)
+  const ray = new T.Raycaster(new V(), new V(0, -1, 0))
+  function ground(u, v) {
+    ray.ray.origin.set(u, 10, v)
+    return ray.intersectObject(hill, false)[0]
   }
-  const posts = new T.InstancedMesh(
-    new T.CylinderGeometry(0.045, 0.056, railHeight, 8),
-    iron,
-    postMatrices.length,
-  )
-  postMatrices.forEach((m, i) => posts.setMatrixAt(i, m))
-  posts.castShadow = true
-  root.add(posts)
-
-  const rails = new T.InstancedMesh(
-    new T.CylinderGeometry(0.036, 0.036, 1, 8),
-    iron,
-    railSegs.length,
-  )
-  railSegs.forEach((m, i) => rails.setMatrixAt(i, m))
-  rails.castShadow = true
-  root.add(rails)
-
-  // Sculpted elongated karst grotto rock island
-  const hill = grotto(root, sand)
-
-  // Rustic A-frame wooden climbing structures on the karst island (Kunming Zoo enrichment)
-  const ux = Math.cos(axisRad),
-    uz = Math.sin(axisRad)
-  const vx = -uz,
-    vz = ux
-  const frameDefs = [
-    [-7.5, -2.5],
-    [1.8, 3.0],
-    [8.2, -1.8],
+  const { towerSeat } = buildClimbingFrames(island, ground, pond)
+  const rubble = scree(island, ground, sand)
+  const animals = [
+    [-12.7, 3.35, 0.65],
+    [-9.8, 2.26, -0.24],
+    [-7.45, 3.95, 0.26],
+    [-5.1, 2.15, 0.59],
+    [-3.7, 3.73, -0.84],
+    [-2.8, 4.35, -0.1],
+    [-0.65, 3.53, 0.77],
+    [0.17, 3.4, -0.73],
+    [1.43, 2.48, -0.46],
+    [3.85, 1.17, 0.8],
+    [5.52, -0.8, -0.91],
+    [8.74, 1.3, 0.32],
+    [11.7, 1.69, -0.33],
+    [towerSeat.x, towerSeat.z, -0.21],
   ]
-  for (const [fu, fv] of frameDefs) {
-    const px = fu * ux + fv * vx
-    const pz = fu * uz + fv * vz
-    for (const s of [-1, 1]) {
-      const leg = mesh(root, new T.CylinderGeometry(0.08, 0.11, 3.4, 8), wood, px + s * 0.52 * vx, islandY + 1.55, pz + s * 0.52 * vz)
-      leg.rotation.x = s * 0.24 * Math.cos(axisRad)
-      leg.rotation.z = -s * 0.24 * Math.sin(axisRad)
-    }
-    const bar = mesh(root, new T.CylinderGeometry(0.075, 0.085, 2.8, 8), wood, px, islandY + 2.65, pz)
-    bar.rotation.z = Math.PI * 0.5
-    bar.rotation.y = -axisRad
-  }
-
-  // Place 14 animated rhesus macaques on actual raycasted karst rock ledges!
-  root.updateMatrixWorld(true)
-  const ray = new T.Raycaster()
-  const source = new V()
   const skin = new T.MeshStandardMaterial({
-    color: 0xa78b61,
+    color: 0x9c8264,
     roughness: 0.95,
     map: hide(true),
   })
-  const monkeyLocalPoses = [
-    [-11.0, 0.5, 0.6],
-    [-8.4, -1.2, 1.3],
-    [-6.0, 2.2, -0.4],
-    [-3.8, 0.4, 0.2],
-    [-2.1, -1.6, -1.1],
-    [-0.5, 3.1, 0.7],
-    [1.6, 1.2, -0.3],
-    [3.5, -1.4, 1.0],
-    [5.6, 2.0, -0.8],
-    [7.8, 0.3, 0.5],
-    [10.2, -0.8, -1.4],
-    [12.0, 1.4, 0.9],
-    [-4.8, 3.8, 0.1],
-    [4.4, -3.5, 2.1],
-  ]
+  const shadowGeo = new T.CircleGeometry(0.175, 18)
+  const shadowMat = new T.MeshBasicMaterial({
+    color: 0x20160f,
+    transparent: true,
+    opacity: 0.42,
+    depthWrite: false,
+  })
   const updates = []
-  monkeyLocalPoses.forEach(([mu, mv, yaw], i) => {
-    const x = mu * ux + mv * vx
-    const z = mu * uz + mv * vz
-    source.set(root.position.x + x, root.position.y + summit + 4, root.position.z + z)
-    ray.set(source, new V(0, -1, 0))
-    const hit = ray.intersectObject(hill, false)[0]
-    const y = hit ? hit.point.y - root.position.y : islandY
+  animals.forEach(([u, v, yaw], i) => {
+    const onTower = i === animals.length - 1
     const g = new T.Group()
-    g.position.set(x, y - 0.018, z)
+    let normal = new V(0, 1, 0)
+    if (onTower) {
+      g.position.copy(towerSeat)
+    } else {
+      // Select a level perch close to the intended position. The surface
+      // sample includes the instanced fragments that rise above the cliff.
+      let best = Infinity
+      for (let n = 0; n < 9; n++) {
+        const r = Math.sqrt(n) * 0.235
+        const x = u + r * cos(n * 2.4),
+          z = v + r * sin(n * 2.4)
+        const hit = ground(x, z)
+        if (!hit) continue
+        const cost = 1 - hit.face.normal.y + r * 0.27
+        if (cost < best) {
+          normal = hit.face.normal
+          best = cost
+          g.position.copy(hit.point)
+        }
+        if (best < 0.1) break
+      }
+      ray.ray.origin.set(g.position.x, 10, g.position.z)
+      const fragment = ray.intersectObject(rubble, false)[0]
+      if (fragment && fragment.point.y > g.position.y) {
+        g.position.copy(fragment.point)
+        const mat = new T.Matrix4()
+        rubble.getMatrixAt(fragment.instanceId, mat)
+        normal = fragment.face.normal
+          .clone()
+          .applyNormalMatrix(new T.Matrix3().getNormalMatrix(mat))
+      }
+      const shadow = mesh(island, shadowGeo, shadowMat, ...g.position)
+      shadow.position.y += 0.008
+      shadow.visible = normal.y > 0.79
+      shadow.quaternion.setFromUnitVectors(new V(0, 0, 1), normal)
+      shadow.castShadow = false
+    }
+    g.position.y -= 0.018
     g.rotation.y = yaw
-    // A couple of juveniles for realism
-    if (i === 2 || i === 8 || i === 12) g.scale.setScalar(0.72)
-    root.add(g)
+    if (i === 2 || i === 7 || i === 11) g.scale.setScalar(0.72)
+    const order = [8, 3, 13, 5].indexOf(i)
+    if (order >= 0)
+      g.userData.subject = { stop: 'monkey', center: 0.32, zoom: 10, order }
+    island.add(g)
     const animate = macaque(g, skin)
     updates.push((t) => animate(t + 1.7 * i))
-    const shadow = mesh(
-      root,
-      new T.CircleGeometry(0.3, 14),
-      new T.MeshBasicMaterial({ color: 0x1a1510, transparent: true, opacity: 0.36 }),
-      x,
-      y + 0.012,
-      z,
-    )
-    shadow.quaternion.setFromUnitVectors(
-      new V(0, 0, 1),
-      hit?.face?.normal ?? new V(0, 1, 0),
-    )
-    shadow.castShadow = false
   })
-
+  island.rotation.y = -axisRad
+  root.add(island)
   return (t) => updates.forEach((fn) => fn(t))
 }

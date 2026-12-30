@@ -60,6 +60,35 @@ try {
       await page.keyboard.press('Escape')
       assert.equal(await page.isVisible('main'), true)
     }
+    if (s.zoom && s.id !== 'pond') {
+      if (s.id === 'lion') await page.keyboard.press('f')
+      else await page.click('#binoculars')
+      assert.equal(
+        await page.getAttribute('#binoculars', 'aria-pressed'),
+        'true',
+      )
+      await capture(s.id + '-detail')
+      const startZoom = parseFloat(await page.textContent('#magnification'))
+      await page.click('#zoom-in')
+      assert.ok(
+        parseFloat(await page.textContent('#magnification')) > startZoom,
+      )
+      await page.click('#zoom-out')
+      if (['monkey', 'giraffe', 'elephant', 'rhino'].includes(s.id)) {
+        await page.click('#subject')
+        assert.match(await page.textContent('#subject'), /2\//)
+        if (s.isMonkey) {
+          await page.setViewportSize({ width: 390, height: 780 })
+          await capture('lens-mobile')
+          await page.setViewportSize({ width: 960, height: 600 })
+        }
+      } else assert.equal(await page.isVisible('#subject'), false)
+      await page.keyboard.press('Escape')
+      assert.equal(
+        await page.getAttribute('#binoculars', 'aria-pressed'),
+        'false',
+      )
+    }
     if (s.isMonkey) {
       await page.click('#vantage')
       await capture('study')
@@ -69,7 +98,12 @@ try {
       const bounds = await page
         .locator('#study-ruler g:first-child path')
         .boundingBox()
-      assert.ok(bounds && bounds.width > 120 && bounds.x >= 0 && bounds.x + bounds.width <= 390)
+      assert.ok(
+        bounds &&
+          bounds.width > 120 &&
+          bounds.x >= 0 &&
+          bounds.x + bounds.width <= 390,
+      )
       await page.setViewportSize({ width: 960, height: 600 })
       await page.click('#vantage')
     }
@@ -90,6 +124,9 @@ try {
       assert.equal(await page.textContent('#name'), s.name)
     }
   }
+  await page.click('#guide')
+  await page.click('#chart [data-stop="2"]')
+  assert.ok(page.url().endsWith('#monkey'))
   await page.click('#next')
   await page.click('#guide')
   await capture('map')
@@ -129,7 +166,9 @@ try {
   await page.click('#quality')
   await capture('quality')
   assert.deepEqual(errors, [])
-  console.log('All 11 stops, both rides, mood toggle, Monkey Hill overhead, mobile map & autoplay passed')
+  console.log(
+    'All 14 stops, both rides, mood toggle, Monkey Hill overhead, mobile map & autoplay passed',
+  )
 } finally {
   await browser.close()
   await server.close()

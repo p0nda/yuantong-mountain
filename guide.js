@@ -11,7 +11,8 @@ import {
   MONUMENTS,
 } from './park-data.js'
 
-const polyStr = (pts) => pts.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ')
+const polyStr = (pts) =>
+  pts.map(([x, z]) => `${x.toFixed(1)},${z.toFixed(1)}`).join(' ')
 
 // True 1:1 cartographic park map sharing the exact metric coordinates of the 3D scene.
 // © OpenStreetMap contributors, ODbL 1.0 | DEM: AWS Terrarium z=15
@@ -56,10 +57,10 @@ export function mapSvg(route) {
   }).join('')
 
   const tombC = MONUMENTS.tomb.center
-  return `<svg viewBox="-520 -345 1040 700" xmlns="http://www.w3.org/2000/svg" aria-label="昆明动物园 1:1 实测地图，上北下南，网格间距100米">
+  return `<svg viewBox="-520 -345 1040 712" xmlns="http://www.w3.org/2000/svg" aria-label="昆明动物园 米制导览地图，上北下南，网格间距100米">
  <defs><pattern id="grid" width="100" height="100" patternUnits="userSpaceOnUse"><path d="M100 0H0V100" fill="none" stroke="#c3d4c6" stroke-width="1"/></pattern></defs>
- <rect x="-520" y="-345" width="1040" height="700" fill="#e7efe5"/>
- <rect x="-520" y="-345" width="1040" height="700" fill="url(#grid)"/>
+ <rect x="-520" y="-345" width="1040" height="712" fill="#e7efe5"/>
+ <rect x="-520" y="-345" width="1040" height="712" fill="url(#grid)"/>
  <polygon points="${polyStr(ZOO_BOUNDARY)}" fill="#d3e3d0" stroke="#537961" stroke-width="3"/>
  ${contourSvg}
  <polygon points="${polyStr(RIDES.zone)}" fill="#ebd9c7" stroke="#c7a585" stroke-width="1.4" opacity="0.85"/>
@@ -78,18 +79,20 @@ export function mapSvg(route) {
  </g>
  <g fill="#314e44" font-size="18" stroke="#e7efe5" stroke-width="4.5" paint-order="stroke">
   <text x="-385" y="-4">孔雀园</text>
-  <text x="-245" y="-176">大象馆</text>
+  <text x="-250" y="-198">大象馆</text>
   <text x="-208" y="-30">游乐园</text>
   <text x="-284" y="45">唐继尧墓</text>
-  <text x="-76" y="-134">猛兽区</text>
-  <text x="128" y="-128">长颈鹿馆</text>
+  <text x="-94" y="-199">猛兽区</text>
+  <text x="120" y="-137">长颈鹿馆</text>
   <text x="58" y="-92">犀牛馆</text>
   <text x="184" y="-30">圆通花潮</text>
   <text x="355" y="25">猴山</text>
   <text x="274" y="196">水禽池</text>
-  <text x="415" y="275">东门</text>
+  <text x="410" y="298">东门</text>
   <text x="20" y="-190">北门</text>
   <text x="372" y="128">明城墙</text>
+  <text x="199" y="63">抗战纪念碑</text>
+  <text x="22" y="117">石牌坊</text>
  </g>
  ${landmarks.map((p) => `<circle cx="${p.xy[0].toFixed(1)}" cy="${p.xy[1].toFixed(1)}" r="5" fill="#2c7a62"><title>${p.name} · 五华区2.xlsx 第 ${p.row} 行</title></circle>`).join('')}
  ${walkStops
@@ -220,10 +223,19 @@ export function inspectPoints(root, route, inspect) {
 
 // Project real OSM double-contour dimension lines directly onto Monkey Hill overhead view.
 export function studyRuler(info) {
-  const { wallLen, rockLen, rockWid, moatMin, moatMax, axisRad, wall } = info
+  const {
+    wallLen,
+    rockLen,
+    rockWid,
+    moatMin,
+    moatMax,
+    axisRad,
+    wallRel,
+    rockRel,
+  } = info
   const overlay = document.createElementNS('http://www.w3.org/2000/svg', 'svg')
   overlay.id = 'study-ruler'
-  overlay.setAttribute('aria-label', '猴山实测双轮廓尺寸')
+  overlay.setAttribute('aria-label', '猴山地图双轮廓尺寸')
   overlay.innerHTML = [0, 1, 2]
     .map(
       () =>
@@ -236,6 +248,21 @@ export function studyRuler(info) {
     uz = Math.sin(axisRad)
   const vx = -uz,
     vz = ux
+  // Draw dimension lines through the full projected extents of the two
+  // outlines. Coordinates are local to the centre of the retaining wall.
+  function span(poly) {
+    const along = poly.map(([x, z]) => x * ux + z * uz)
+    return [Math.min(...along), Math.max(...along)]
+  }
+  const [w0, w1] = span(wallRel),
+    [r0, r1] = span(rockRel)
+  const rim = wallRel.reduce((a, b) => (a[0] > b[0] ? a : b))
+  const edge = rockRel.reduce((a, b) =>
+    Math.hypot(a[0] - rim[0], a[1] - rim[1]) <
+    Math.hypot(b[0] - rim[0], b[1] - rim[1])
+      ? a
+      : b,
+  )
   return (camera, centre, deckY, visible) => {
     if (!visible) {
       if (shown) overlay.style.display = 'none'
@@ -266,33 +293,27 @@ export function studyRuler(info) {
       label.textContent = text
     }
     // 1. Major axis of outer retaining wall (44.8 m)
-    const halfL = wallLen * 0.5
     const offV = 14.5
     mark(
       0,
-      project(-halfL * ux - offV * vx, 0.2, -halfL * uz - offV * vz),
-      project(halfL * ux - offV * vx, 0.2, halfL * uz - offV * vz),
+      project(w0 * ux - offV * vx, 0.2, w0 * uz - offV * vz),
+      project(w1 * ux - offV * vx, 0.2, w1 * uz - offV * vz),
       `挡墙长约 ${wallLen} 米`,
       -18,
     )
     // 2. Inner karst rock island footprint (37.6 x 17.9 m)
-    const halfRL = rockLen * 0.45
     mark(
       1,
-      project(-halfRL * ux, 2.2, -halfRL * uz),
-      project(halfRL * ux, 2.2, halfRL * uz),
+      project(r0 * ux, 2.2, r0 * uz),
+      project(r1 * ux, 2.2, r1 * uz),
       `岩体约 ${rockLen}×${rockWid} 米`,
       0,
     )
     // 3. Moat width (3.2 - 3.8 m) across SE wall segment
-    const rim = wall[10] || [centre[0] + 15, centre[1] + 10]
-    const rx = rim[0] - centre[0],
-      rz = rim[1] - centre[1]
-    const len = Math.hypot(rx, rz) || 1
     mark(
       2,
-      project(rx, 0.1, rz),
-      project(rx - (rx / len) * 3.6, 0.1, rz - (rz / len) * 3.6),
+      project(rim[0], 0.1, rim[1]),
+      project(edge[0], 0.1, edge[1]),
       `隔离沟 ${moatMin}–${moatMax} 米`,
       22,
     )
