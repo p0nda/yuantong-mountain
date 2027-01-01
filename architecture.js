@@ -1,3 +1,5 @@
+import { footwaySurface } from './surfaces.js'
+import { dressedStone, stoneArch, tangTomb } from './stone-monuments.js'
 import { habitatDetails, primateFront } from './yards.js'
 import { buildEntrance } from './entrance.js'
 import * as T from 'three'
@@ -207,10 +209,10 @@ function tiledRoof(parent, b, x, y, span, depth, rise) {
   parent.add(mesh)
 }
 
-function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
+function arch(parent, gateLabel, material, scale = 1) {
   const b = parts(parent, material)
-  const stone = isStonePaifang ? 0xc8c4ba : 0xc5b9a3
-  const frame = isStonePaifang ? 0x8e897d : red
+  const stone = 0xc5b9a3
+  const frame = red
   const inner = 3.5 * scale,
     outer = 6.7 * scale
   for (const side of sides) {
@@ -239,7 +241,7 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
         )
         for (let j = 0; j < 3; j++) {
           b.box(
-            j === 1 ? frame : isStonePaifang ? 0x7c786e : ink,
+            j === 1 ? frame : ink,
             x,
             (h + j * 0.14) * scale,
             face * 0.14 * scale,
@@ -259,9 +261,9 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
     for (const [dy, d, thick, color] of [
       [0, 0.72, 0.79, frame],
       [-0.64, 0.17, 0.54, frame],
-      [-0.5, 0.1, 0.68, isStonePaifang ? stone : brass],
-      [0.44, 0.13, 0.88, isStonePaifang ? 0x6f6c64 : ink],
-      [0.57, 0.12, 0.98, isStonePaifang ? stone : brass],
+      [-0.5, 0.1, 0.68, brass],
+      [0.44, 0.13, 0.88, ink],
+      [0.57, 0.12, 0.98, brass],
       [0.95, 0.2, 1.26, frame],
     ]) {
       b.box(
@@ -286,15 +288,7 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
   }
   if (gateLabel) {
     const pw = 4.2 * scale
-    b.box(
-      isStonePaifang ? 0x8f8a7d : 0xbb8f55,
-      0,
-      5.25 * scale,
-      0,
-      pw + 0.16,
-      1.24 * scale,
-      1.0 * scale,
-    )
+    b.box(0xbb8f55, 0, 5.25 * scale, 0, pw + 0.16, 1.24 * scale, 1.0 * scale)
     inscription(
       parent,
       gateLabel,
@@ -305,12 +299,10 @@ function arch(parent, gateLabel, material, scale = 1, isStonePaifang = false) {
       1.1 * scale,
     )
   }
-  if (!isStonePaifang) {
-    for (const s of sides) {
-      const x = 2.6 * scale * s
-      b.beam(ink, 0.02, new V(x, 4.5 * scale, 0), new V(x, 4.15 * scale, 0))
-      b.sphere(0xba3622, x, 3.8 * scale, 0, 0.27, 0.4, 0.27)
-    }
+  for (const s of sides) {
+    const x = 2.6 * scale * s
+    b.beam(ink, 0.02, new V(x, 4.5 * scale, 0), new V(x, 4.15 * scale, 0))
+    b.sphere(0xba3622, x, 3.8 * scale, 0, 0.27, 0.4, 0.27)
   }
   b.finish()
 }
@@ -389,104 +381,6 @@ function burmeseMemorial(parent, material, totalH = 8.53) {
     1,
     1,
   )
-  b.finish()
-}
-
-// Tang Jiyao Tomb (way/1031908315: circular bluestone mound r=10.1 m, h=5.8 m)
-function tangTomb(parent, material, ashlarMat) {
-  const b = parts(parent, material)
-  const blueStone = 0x8e918e,
-    lightStone = 0xc5c2b9,
-    darkStone = 0x676a65
-  const r = MONUMENTS.tomb.radius || 10.1
-  // Circular paved plaza ring + low enclosing parapet
-  b.piece(
-    new T.CylinderGeometry(r + 2.8, r + 3.2, 0.5, 32),
-    lightStone,
-    0,
-    -0.1,
-    0,
-    1,
-    1,
-    1,
-  )
-  b.piece(
-    new T.CylinderGeometry(r, r + 0.4, 1.4, 32),
-    darkStone,
-    0,
-    0.7,
-    0,
-    1,
-    1,
-    1,
-  )
-  // Traditional stepped circular hemispherical bluestone dome with ashlar courses
-  const domeMat = ashlarMat.clone()
-  domeMat.color = new T.Color(blueStone)
-  domeMat.map = ashlarMat.map.clone()
-  domeMat.map.needsUpdate = true
-  domeMat.map.repeat.set(9, 3)
-  const dome = new T.Mesh(
-    new T.SphereGeometry(r - 0.5, 36, 18, 0, pi * 2, 0, pi * 0.48),
-    domeMat,
-  )
-  dome.scale.set(1, 0.52, 1)
-  dome.position.y = 1.0
-  dome.castShadow = dome.receiveShadow = true
-  parent.add(dome)
-  // Stepped stone drum finial at dome crown
-  b.piece(
-    new T.CylinderGeometry(1.5, 2.0, 0.55, 16),
-    lightStone,
-    0,
-    5.75,
-    0,
-    1,
-    1,
-    1,
-  )
-  b.piece(
-    new T.CylinderGeometry(0.95, 1.25, 0.5, 16),
-    darkStone,
-    0,
-    6.2,
-    0,
-    1,
-    1,
-    1,
-  )
-  // Concentric carved stone bands around the dome
-  for (const ry of [1.35, 2.4, 3.6, 4.7]) {
-    const rr =
-      (r - 0.4) * Math.sqrt(Math.max(0.06, 1 - ((ry - 1.0) / 5.0) ** 2))
-    const ring = new T.Mesh(new T.TorusGeometry(rr, 0.15, 8, 36), ashlarMat)
-    ring.rotation.x = pi * 0.5
-    ring.position.y = ry
-    parent.add(ring)
-  }
-  // Carved stone balustrade with connected rails around terrace
-  const nPosts = 24
-  for (let i = 0; i < nPosts; i++) {
-    const a = (i * pi * 2) / nPosts
-    const na = ((i + 1) * pi * 2) / nPosts
-    const skip = Math.abs(Math.sin(a * 0.5)) < 0.14
-    const px = Math.sin(a) * (r + 1.8),
-      pz = Math.cos(a) * (r + 1.8)
-    b.box(lightStone, px, 0.72, pz, 0.34, 1.05, 0.34)
-    b.sphere(lightStone, px, 1.32, pz, 0.18, 0.2, 0.18)
-    if (!skip && Math.abs(Math.sin(na * 0.5)) >= 0.14) {
-      const nx = Math.sin(na) * (r + 1.8),
-        nz = Math.cos(na) * (r + 1.8)
-      b.beam(lightStone, 0.085, new V(px, 1.02, pz), new V(nx, 1.02, nz))
-      b.beam(darkStone, 0.07, new V(px, 0.58, pz), new V(nx, 0.58, nz))
-    }
-  }
-  // Ceremonial stone stairway and carved tomb stele
-  for (let s = 0; s < 5; s++)
-    b.box(lightStone, 0, 0.25 + s * 0.2, r + 2.4 - s * 0.48, 3.6, 0.22, 0.55)
-  b.box(darkStone, 0, 2.0, r + 0.1, 1.5, 2.9, 0.38)
-  b.box(lightStone, 0, 3.55, r + 0.1, 1.85, 0.26, 0.58)
-  inscription(parent, '唐继尧墓', 0, 2.05, r + 0.31, 1.08, 2.2, true)
   b.finish()
 }
 
@@ -1184,13 +1078,17 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
   const ng = MONUMENTS.gates.north
   const northGate = group(scene, ng.pos[0], height(...ng.pos), ng.pos[1])
   northGate.rotation.y = -ng.rot
-  arch(northGate, '昆明动物园', material, 0.9, false)
+  arch(northGate, '昆明动物园', material, 0.9)
 
   // 3. Three Stone Archways (圆通山石牌坊, nodes 10722735484/85/86)
+  const dressed = dressedStone(),
+    paving = footwaySurface()
+  for (const map of [paving.map, paving.normalMap, paving.roughnessMap])
+    map.repeat.set(2, 2)
   for (const pf of MONUMENTS.paifangs) {
     const g = group(scene, pf.pos[0], height(...pf.pos), pf.pos[1])
     g.rotation.y = pf.rot
-    arch(g, pf.label === '南牌坊' ? '圆通山' : '', ashlarMat, 0.88, true)
+    stoneArch(g, parts, dressed, paving, pf)
   }
 
   // 4. Dianxi War Memorial (way/735379431) & Plaza
@@ -1203,11 +1101,11 @@ export function buildArchitecture(scene, height, clock = { value: 0 }) {
   const bmBase = group(scene, bm[0], height(...bm), bm[1])
   burmeseMemorial(bmBase, ashlarMat, MONUMENTS.burmese.height)
 
-  // 6. Tang Jiyao Tomb (way/1031908315, r=10.1 m, h=5.8 m) — face entrance toward WSW visitor stop
+  // 6. Tang Jiyao Tomb (way/1031908315, r=10.1 m, h=5.8 m) — estimated orientation towards the southeast plaza
   const tb = MONUMENTS.tomb.center
   const tombBase = group(scene, tb[0], LEVELS.tomb, tb[1])
-  tombBase.rotation.y = -1.15
-  tangTomb(tombBase, material, ashlarMat)
+  tombBase.rotation.y = 0.745
+  tangTomb(tombBase, parts, dressed, paving)
 
   // 7. Historic Pavilions (8 OSM footprints)
   for (const p of MONUMENTS.pavilions) {

@@ -251,6 +251,10 @@ function view(id, name, anchor, look, lookH, zoom) {
   }
 }
 const optics = {
+  hill: { focusH: 2.2, framing: 1.62 },
+  tomb: { focusPoint: [-239.5, -1.1], focusH: 2.38, framing: 0.87 },
+  gate: { framing: 0.82 },
+  east: { framing: 0.88 },
   elephant: { look: [-234, -153.5], lookH: 1.1, zoom: 1.47 },
   rhino: { look: [76, -63.4], lookH: 0.56, zoom: 1.92 },
   monkey: { lookH: 1.35, zoom: 0.91 },
@@ -259,6 +263,7 @@ const optics = {
 export const walkStops = [
   {
     ...STOPS[0],
+    ...optics.east,
     x: plaza[0],
     z: plaza[1],
     look: [ex, ez],

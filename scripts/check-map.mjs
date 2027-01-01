@@ -1,6 +1,13 @@
 // Automated spatial & geometric checks for the 1:1 OSM + DEM Kunming Zoo model.
 import assert from 'node:assert/strict'
-import { CatmullRomCurve3, Vector3 } from 'three'
+import {
+  CatmullRomCurve3,
+  Vector3,
+  MeshBasicMaterial,
+  Group,
+  Raycaster,
+} from 'three'
+import { buildGround, pavedPath } from '../terrain.js'
 import { landmarks, anchor } from '../landmarks.js'
 import {
   walkStops,
@@ -14,6 +21,7 @@ import {
 } from '../park.js'
 import {
   ZOO_BOUNDARY,
+  PATHS,
   MONKEY_HILL,
   ENCLOSURES,
   WATER,
@@ -153,6 +161,18 @@ const { east_outer, east_entry } = MONUMENTS.gates
 assert.deepEqual(east.look, east_outer.pos)
 assert.ok(distance([east.x, east.z], east_outer.pos) < 21)
 assert.ok(distance(east.look, east_entry.center) > 90)
+// A valid route point can still face the wrong landmark or the rear wall.
+const hill = stops.find((s) => s.id === 'hill')
+const westArch = MONUMENTS.paifangs.find((p) => p.label === '西牌坊')
+assert.deepEqual(hill.look, westArch.pos)
+const tomb = stops.find((s) => s.id === 'tomb')
+const [tx, tz] = MONUMENTS.tomb.center
+const [fx, fz] = tomb.focusPoint
+assert.ok(pip(fx, fz, MONUMENTS.tomb.pts))
+const front = (fx - tx) * (tomb.x - tx) + (fz - tz) * (tomb.z - tz)
+const scale =
+  distance([fx, fz], [tx, tz]) * distance([tomb.x, tomb.z], [tx, tz])
+assert.ok(front / scale > 0.85, 'Tomb camera should face the colonnade')
 for (const [id, area] of [
   ['giraffe', ENCLOSURES.giraffe],
   ['lion', ENCLOSURES.carnivore[2]],
@@ -210,5 +230,71 @@ for (const p of samples) {
     )
   }
 }
+
+// Check the rendered mesh. A DEM sample alone cannot catch a triangle
+// bridging the moat or poking up through an inclined slab between samples.
+const land = buildGround(new Group(), new MeshBasicMaterial())
+const down = new Raycaster(new Vector3(), new Vector3(0, -1, 0))
+const hits = []
+function groundAt(x, z) {
+  down.ray.origin.set(x, 100, z)
+  hits.length = 0
+  down.intersectObjects(land.children, false, hits)
+  return hits[0]?.point.y
+}
+assert.equal(
+  groundAt(...MONKEY_HILL.center),
+  undefined,
+  'Terrain covers the rock island',
+)
+for (const tile of land.children) {
+  const geo = tile.geometry
+  const p = new Vector3()
+  for (const i of geo.index.array) {
+    p.fromBufferAttribute(geo.attributes.position, i)
+    assert.ok(
+      geo.boundingBox.containsPoint(p),
+      'A terrain vertex is outside its culling bounds',
+    )
+  }
+}
+const corner = new Vector3(),
+  center = new Vector3()
+let tested = 0
+for (const path of PATHS) {
+  const road = pavedPath(path)
+  if (!road) continue
+  for (let i = 0; i < road.userData.pavingIndices; i += 3) {
+    center.set(0, 0, 0)
+    for (let j = 0; j < 3; j++) {
+      center.add(
+        corner.fromBufferAttribute(
+          road.attributes.position,
+          road.index.getX(i + j),
+        ),
+      )
+    }
+    center.multiplyScalar(1 / 3)
+    const { x, y, z } = center
+    const ground = groundAt(x, z)
+    if (ground === undefined) {
+      assert.ok(
+        polyEdgeDist(x, z, MONKEY_HILL.wall) < 1.2 ||
+          pip(x, z, MONKEY_HILL.wall),
+        'Gap under road ' + path.id,
+      )
+      continue
+    }
+    assert.ok(ground < y, `Terrain above road ${path.id} at ${x},${z}`)
+    tested++
+  }
+  road.dispose()
+}
+console.log(
+  'Terrain tiles:',
+  land.children.length,
+  'paving triangles checked:',
+  tested,
+)
 
 console.log('PASS — OSM + DEM model geometry verified')

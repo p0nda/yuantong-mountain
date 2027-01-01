@@ -11,16 +11,23 @@ import { landmarks } from '../landmarks.js'
 import { PATHS } from '../park-data.js'
 import { mapSvg } from '../guide.js'
 
-import { clips, sourceFPS as sourceFps } from './shots.mjs'
+import {
+  clips,
+  sourceFPS as sourceFps,
+  frameDir,
+  movie,
+  partial,
+  probe,
+} from './shots.mjs'
+
+if (probe) process.exit()
 
 const chromePath =
   process.env.CHROME ||
   ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
 if (!chromePath) throw Error('No Chromium/Chrome executable found')
 
-const out = resolve(
-  process.env.FRAMES || 'node_modules/.cache/yuantong-film-v3',
-)
+const out = resolve(frameDir)
 const fps = 25
 const intro = 4,
   seconds =
@@ -71,14 +78,16 @@ try {
  <small>影像为三维模拟 · 动物分布为示意<br>地形参考 AWS Terrarium<br>© OpenStreetMap contributors · ODbL 1.0</small></section>
  <section class="plan">${visual}</section></div>`,
   )
-  // Also refresh clean static previews/map.png for README.md
-  await page.setContent(
-    `<!doctype html><meta charset="utf-8"><style>*{margin:0}body{background:#e7efe5;width:1040px;height:700px;overflow:hidden}svg{display:block;width:1040px;height:700px}</style>${visual}`,
-  )
-  await page.setViewportSize({ width: 1040, height: 700 })
-  await page.evaluate(() => document.fonts.ready)
-  await page.screenshot({ path: 'previews/map.png' })
-  await page.setViewportSize({ width: 1280, height: 720 })
+  if (!partial) {
+    // Also refresh clean static previews/map.png for README.md
+    await page.setContent(
+      `<!doctype html><meta charset="utf-8"><style>*{margin:0}body{background:#e7efe5;width:1040px;height:700px;overflow:hidden}svg{display:block;width:1040px;height:700px}</style>${visual}`,
+    )
+    await page.setViewportSize({ width: 1040, height: 700 })
+    await page.evaluate(() => document.fonts.ready)
+    await page.screenshot({ path: 'previews/map.png' })
+    await page.setViewportSize({ width: 1280, height: 720 })
+  }
   for (const [i, [id, , title, caption]] of clips.entries()) {
     await layer(
       id,
@@ -148,7 +157,7 @@ for (const [id, d] of clips) {
     '-i',
     out + '/' + id + '.png',
     '-filter_complex',
-    `[0:v]format=yuv420p,${motion},scale=1280:720:flags=lanczos[frames];[frames][1:v]overlay=0:0,fade=t=in:d=0.2,fade=t=out:st=${d - 0.2}:d=0.2`,
+    `[0:v]trim=end_frame=${count},format=yuv420p,${motion},scale=1280:720:flags=lanczos[frames];[frames][1:v]overlay=0:0,fade=t=in:d=0.2,fade=t=out:st=${d - 0.2}:d=0.2`,
     '-frames:v',
     String(Math.round(fps * d)),
     ...flags,
@@ -184,8 +193,6 @@ ff(
   `volume=4.0,afade=in:d=1.2,afade=out:st=${seconds - 2}:d=2`,
   '-movflags',
   '+faststart',
-  'previews/yuantong-tour.mp4',
+  movie,
 )
-console.log(
-  `Composed previews/yuantong-tour.mp4 (${seconds}s, 1280x720, ${fps}fps)`,
-)
+console.log(`Composed ${movie} (${seconds}s, 1280x720, ${fps}fps)`)

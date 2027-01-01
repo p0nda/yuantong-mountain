@@ -1,3 +1,4 @@
+import { rockSurface, concreteSurface } from './karst-material.js'
 import { buildClimbingFrames, buildSafetyRail } from './hill-details.js'
 import * as T from 'three'
 import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js'
@@ -161,19 +162,92 @@ const { cos, sin, min, max, abs } = Math
 const { smoothstep } = T.MathUtils
 const pond = { u: -0.4, v: -4.7, y: -0.7, rx: 3.65, rz: 2.04 }
 
-function grotto(root, sand) {
+// Short split faces, mostly along the exposed west cliff. The plan section
+// follows each edge of the source polygon. Anchoring the toe slightly inside
+// that edge keeps the dry moat open. The long faces lean back toward the rock.
+function cliffFins(shape, ditchDepth) {
+  const positions = [],
+    colors = []
+  let seed = 3849
+  const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
+  for (const [i, [x, z]] of shape.entries()) {
+    const [a, b] = shape[(i + 1) % shape.length]
+    const len = Math.hypot(a - x, b - z),
+      ux = (a - x) / len,
+      uz = (b - z) / len
+    const count = Math.ceil(len / 1.02)
+    for (let j = 0; j < count; j++) {
+      const t = (j + 0.5) / count
+      const u = x + (a - x) * t,
+        v = z + (b - z) * t
+      // The hollow sections of the outcrop have open mouths below deck.
+      if (
+        v > 2 &&
+        (Math.abs(u + 7.8) < 1.42 ||
+          Math.abs(u + 0.4) < 1.25 ||
+          Math.abs(u - 12.2) < 1.13)
+      )
+        continue
+      const top =
+        -1.25 + random() * 0.68 + (u < -4 && v < 3.9 ? random() * 1.42 : 0)
+      const width = (len / count) * (0.39 + 0.15 * random()),
+        thickness = 0.31 + random() * 0.31
+      const lean = 0.17 + 0.32 * random(),
+        tilt = (random() - 0.5) * 0.51,
+        shade = 0.84 + 0.31 * random()
+      const edges = Array.from({ length: 8 }, (_, k) => {
+        const r = 0.85 + random() * 0.15,
+          angle = k * Math.PI * 0.25 + 0.16 * random()
+        return [width * Math.cos(angle) * r, thickness * Math.sin(angle) * r]
+      })
+      function slice(h, r) {
+        return edges.map(([a, b]) => {
+          const t = a * r + tilt * h,
+            d = thickness + 0.06 + b * r + lean * h + 0.054 * random()
+          const y =
+            -ditchDepth -
+            0.11 +
+            h * (top + ditchDepth + 0.11) +
+            (0.16 * random() - 0.08) * h
+          const m = shade * (0.31 + 0.55 * h) * (0.75 + 0.25 * r)
+          return [u + ux * t - uz * d, y, v + uz * t + ux * d, m]
+        })
+      }
+      function triangle(...pts) {
+        for (const [u, h, v, m] of pts) {
+          positions.push(u, h, v)
+          colors.push(m, m * 0.64, m * 0.67)
+        }
+      }
+      let ring = slice(0, 0.88)
+      for (const [h, r] of [
+        [0.3, 1],
+        [0.56, 0.95],
+        [0.59, 0.88],
+        [0.63, 1],
+        [0.92, 0.91],
+        [1, 0.69],
+      ]) {
+        const next = slice(h, r)
+        for (let k = 0; k < 8; k++) {
+          const l = (k + 1) % 8
+          triangle(ring[k], next[k], ring[l])
+          triangle(next[k], next[l], ring[l])
+        }
+        ring = next
+      }
+      for (let k = 1; k < 7; k++) triangle(ring[0], ring[k + 1], ring[k])
+    }
+  }
+  return { positions, colors }
+}
+
+function grotto(root, material) {
   const { rockRel, summit, islandOffset, axisRad, ditchDepth } = MONKEY_INFO
   const shape = rockRel.map(([x, z]) => [
     x * cos(axisRad) + z * sin(axisRad),
     z * cos(axisRad) - x * sin(axisRad),
   ])
-  const material = new T.MeshStandardMaterial({
-    map: sand,
-    bumpMap: sand,
-    bumpScale: 0.05,
-    vertexColors: true,
-    roughness: 0.94,
-  })
   // Plane intersections produce steep, split faces. A height field alone
   // would seal the recesses in the cliffs above the dry moat.
   const ridges = [
@@ -213,7 +287,8 @@ function grotto(root, sand) {
         const a = abs(u - x) / rx,
           b = abs(v - z) / rz
         const d = max(a, b, 0.74 * (a + b))
-        h = max(h, elevation - max(0.27 * d, (d - 0.59) * 3.1))
+        const bulk = u < -3.5 ? 4.65 : 3.1
+        h = max(h, elevation - max(0.27 * d, (d - 0.59) * bulk))
       }
       const grate = sin(u * 1.5 + 0.6 * v) + cos(v * 2.25 - 0.6 * u)
       const terrace = 1 - smoothstep(Math.hypot(u - 7.4, v), 3.6, 5.55)
@@ -225,6 +300,14 @@ function grotto(root, sand) {
       const grit = sin(3.55 * u + v) * cos(v * 4.9 - u * 0.81)
       const scars = abs(sin(1.92 * u - 0.48 * v + 0.12 * grate))
       h += 0.22 * grate + 0.18 * grit - 0.48 * max(0, 1 - 5 * scars)
+      if (u < -3.5) {
+        const fracture = abs(sin(3.65 * u - 0.98 * v + 0.29 * grate))
+        const split = max(0, 1 - 3.4 * fracture)
+        h = max(
+          islandOffset - 0.13,
+          h - 0.47 * split + 0.095 * sin(7.3 * v + u),
+        )
+      }
       h += terrace * (islandOffset + 0.035 * grate - h)
       h +=
         hollow * (pond.y - 0.24 + min(0.9, max(0, poolDist - 0.83) * 2.8) - h)
@@ -258,9 +341,11 @@ function grotto(root, sand) {
   const g = new T.BufferGeometry(),
     count = surface.count
   const p = surface.geometry.attributes.position.array
-  const positions = new Float32Array(count * 3),
-    colors = new Float32Array(count * 3),
-    uv = new Float32Array(count * 2)
+  const fins = cliffFins(shape, ditchDepth)
+  const positions = new Float32Array(count * 3 + fins.positions.length)
+  const colors = new Float32Array(positions.length)
+  positions.set(fins.positions, count * 3)
+  colors.set(fins.colors, count * 3)
   const cell = (n) => max(0, min(size - 1, Math.round((n + 1) * size * 0.5)))
   for (let i = 0; i < count; i++) {
     const at = i * 3,
@@ -271,7 +356,6 @@ function grotto(root, sand) {
       y = bottom + ((b + 1) * span) / 2,
       v = (c * depth) / 2 - 2
     positions.set([u, y, v], at)
-    uv.set([0.13 * u + 0.057 * v, 0.16 * y - 0.109 * v], 2 * i)
     const x = cell(a),
       j = cell(b),
       z = cell(c)
@@ -298,10 +382,11 @@ function grotto(root, sand) {
       max(0.1, 1 - 0.16 * covered) *
       (1 - 0.31 * cliff) *
       (1 - 0.49 * max(0, 1 - 5 * split))
-    colors.set([value, 0.565 * value, 0.48 * value], at)
+    const ochre =
+      0.09 * sin(u * 0.81 + v * 0.87) + 0.04 * cos(4.7 * v + 0.57 * y)
+    colors.set([value, (0.66 + ochre) * value, (0.69 + ochre) * value], at)
   }
   g.setAttribute('position', new T.BufferAttribute(positions, 3))
-  g.setAttribute('uv', new T.BufferAttribute(uv, 2))
   g.setAttribute('color', new T.BufferAttribute(colors, 3))
   g.computeVertexNormals()
   surface.geometry.dispose()
@@ -310,8 +395,8 @@ function grotto(root, sand) {
 
 // Angular chunks sit partially buried in the ledges. Reuse one instanced
 // geometry to keep the weathered surface detail inexpensive at walking range.
-function scree(root, ground, sand) {
-  const stone = new T.DodecahedronGeometry(1, 0)
+function scree(root, ground, material) {
+  const stone = new T.DodecahedronGeometry(1, 1)
   const p = stone.attributes.position
   for (let i = 0; i < p.count; i++) {
     const x = p.getX(i),
@@ -321,20 +406,17 @@ function scree(root, ground, sand) {
     p.setXYZ(i, scale * x, scale * y, scale * z)
   }
   stone.computeVertexNormals()
-  const rubble = new T.InstancedMesh(
-    stone,
-    new T.MeshStandardMaterial({
-      map: sand,
-      bumpMap: sand,
-      bumpScale: 0.032,
-      roughness: 0.94,
-    }),
-    330,
-  )
+  const colorsByHeight = []
+  for (let i = 0; i < p.count; i++) {
+    const shade = 0.56 + 0.35 * smoothstep(p.getY(i), -0.9, 0.62)
+    colorsByHeight.push(shade, shade, shade)
+  }
+  stone.setAttribute('color', new T.Float32BufferAttribute(colorsByHeight, 3))
+  const rubble = new T.InstancedMesh(stone, material, 330)
   const piece = new T.Object3D()
   let seed = 579
   const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647
-  const colors = [0xfaa487, 0xde8f7b, 0xebac8a, 0xb88072, 0xf6b593]
+  const colors = [0xf3d6cb, 0xe5c7c9, 0xffdfce, 0xb8aaa6, 0xeac7bd]
   const stoneAt = (x, y, z, w, h, d) => {
     piece.position.set(x, y - 0.16 * h, z)
     piece.rotation.set(
@@ -426,13 +508,7 @@ function retainingConcrete() {
   const map = new T.CanvasTexture(canvas)
   map.colorSpace = T.SRGBColorSpace
   map.wrapS = T.RepeatWrapping
-  return new T.MeshStandardMaterial({
-    map,
-    roughness: 0.92,
-    bumpMap: map,
-    bumpScale: 0.019,
-    side: T.DoubleSide,
-  })
+  return concreteSurface(map)
 }
 
 export function monkeyStudy(scene, _s, macaque) {
@@ -478,14 +554,15 @@ export function monkeyStudy(scene, _s, macaque) {
   // Build and raycast in local island coordinates; rotate the assembled group
   // onto the georeferenced long axis only once everything has been grounded.
   const island = new T.Group()
-  const hill = grotto(island, sand)
+  const rock = rockSurface()
+  const hill = grotto(island, rock)
   const ray = new T.Raycaster(new V(), new V(0, -1, 0))
   function ground(u, v) {
     ray.ray.origin.set(u, 10, v)
     return ray.intersectObject(hill, false)[0]
   }
-  const { towerSeat } = buildClimbingFrames(island, ground, pond)
-  const rubble = scree(island, ground, sand)
+  const { towerSeat, ripples } = buildClimbingFrames(island, ground, pond, rock)
+  const rubble = scree(island, ground, rock)
   const animals = [
     [-12.7, 3.35, 0.65],
     [-9.8, 2.26, -0.24],
@@ -567,5 +644,8 @@ export function monkeyStudy(scene, _s, macaque) {
   })
   island.rotation.y = -axisRad
   root.add(island)
-  return (t) => updates.forEach((fn) => fn(t))
+  return (t) => {
+    ripples.value = t
+    updates.forEach((fn) => fn(t))
+  }
 }

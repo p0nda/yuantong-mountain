@@ -1,3 +1,4 @@
+import { createFilmPass } from './optics.js'
 import { binoculars } from './binoculars.js'
 import * as T from 'three'
 import { parkSound } from './sound.js'
@@ -32,11 +33,12 @@ try {
   $('#loading').firstChild.textContent = '设备无法启动 WebGL 2，请切换到'
   throw Error('WebGL 2 unavailable')
 }
-renderer.toneMapping = T.NeutralToneMapping
+renderer.toneMapping = T.ACESFilmicToneMapping
 renderer.toneMappingExposure = 1.24
 const scene = new T.Scene(),
   camera = new T.PerspectiveCamera(60, 1, 0.065, 950)
-scene.environment = parkEnvironment(renderer)
+const renderFrame = createFilmPass(renderer)
+parkEnvironment(scene, renderer)
 scene.environmentIntensity = 0.4
 scene.background = new T.Color(0xb5e3f2)
 scene.fog = new T.FogExp2(0xe5e9e6, 0.0065)
@@ -56,8 +58,8 @@ Object.assign(sun.shadow.camera, {
 })
 sun.shadow.camera.updateProjectionMatrix()
 sun.shadow.mapSize.set(2048, 2048)
-sun.shadow.normalBias = 0.03
-sun.shadow.bias = -0.0003
+sun.shadow.normalBias = 0.022
+sun.shadow.bias = -0.00012
 renderer.shadowMap.type = T.PCFSoftShadowMap
 
 let sunset = false
@@ -73,20 +75,26 @@ function applyMood() {
   const f = sunset ? 1 : 0
   sunOffset.set(sunset ? -58 : 42, sunset ? 16 : 62, sunset ? -24 : -26)
   sun.color.setHex(sunset ? 0xffa85c : 0xffead0)
-  sun.intensity = sunset ? 3.25 : 3.85
+  sun.intensity = sunset ? 3.3 : 3.25
+  scene.environmentIntensity = sunset ? 0.27 : 0.56
   hemi.color.setHex(sunset ? 0xffb38a : 0xe2edff)
   hemi.groundColor.setHex(sunset ? 0x6a4f44 : 0xe4c3ab)
-  hemi.intensity = sunset ? 1.35 : 1.77
+  hemi.intensity = sunset ? 1.24 : 1.08
   scene.fog.color.setHex(sunset ? 0xeab08a : 0xe5e9e6)
   scene.background.setHex(sunset ? 0xe69f78 : 0xb5e3f2)
-  renderer.toneMappingExposure = sunset ? 1.18 : 1.24
+  renderer.toneMappingExposure = sunset ? 1.04 : 0.91
   $('#mood').textContent = '光影 · ' + (sunset ? '黄昏' : '春日')
   shadowOrigin.set(1e4, 1e4, 1e4)
   if (typeof setSceneMood === 'function')
     setSceneMood(f, sunOffset, scene.fog.color, scene.fog.density)
 }
 function resize() {
-  const ratio = Math.min(devicePixelRatio, high ? 2 : 1)
+  const pixelBudget = high ? 3600000 : 1360000
+  const ratio = Math.min(
+    devicePixelRatio,
+    high ? 2 : 1,
+    Math.sqrt(pixelBudget / (innerWidth * innerHeight)),
+  )
   camera.far = high ? 420 : 155
   scene.fog.density = high ? 0.0048 : 0.0108
   renderer.setPixelRatio(ratio)
@@ -94,9 +102,7 @@ function resize() {
   renderer.shadowMap.enabled = true
   renderer.shadowMap.autoUpdate = high
   renderer.shadowMap.needsUpdate = true
-  scene.traverse((o) => {
-    if (o.material) o.material.needsUpdate = true
-  })
+
   $('#quality').textContent = '画质 · ' + (high ? '高清' : '标准')
   camera.aspect = innerWidth / innerHeight
   camera.updateProjectionMatrix()
@@ -530,20 +536,24 @@ function tick(now) {
     length - Math.abs(distance - (s.m ?? 0)),
   )
   if (focus || (auto && near < 20 && s.id !== 'sakura')) {
-    const [x, z] = s.look
-    const aimH = s.id === 'memorial' ? 6.0 : (s.lookH ?? 1.8)
+    const [x, z] = focus && s.focusPoint ? s.focusPoint : s.look
+    const aimH =
+      focus && s.focusH !== undefined
+        ? s.focusH
+        : s.id === 'memorial'
+          ? 6.0
+          : (s.lookH ?? 1.8)
     const aim = new V(x, height(x, z) + aimH, z)
     target.lerp(aim, focus ? 1 : 1 - T.MathUtils.smoothstep(near, 3, 20))
   }
   if (optics) lens.aim(target)
   const planView = !!s.isMonkey && overhead
-  const normal =
-    focus && !ride && !pin ? (s.id === 'east' ? 0.88 : (s.zoom ?? 1)) : 1
+  const normal = focus && !ride && !pin ? (s.framing ?? s.zoom ?? 1) : 1
   const zoom = planView
     ? Math.min(1, camera.aspect * 1.15)
     : optics
       ? lens.zoom
-      : 1 + (normal - 1) * Math.min(1, camera.aspect)
+      : 1 + (normal - 1) * (normal < 1 ? 1 : Math.min(1, camera.aspect))
   if (camera.zoom !== zoom) {
     camera.zoom = zoom
     camera.updateProjectionMatrix()
@@ -637,7 +647,7 @@ function tick(now) {
     petals.instanceMatrix.needsUpdate = true
   } else petals.visible = false
 
-  renderer.render(scene, camera)
+  renderFrame(scene, camera, high, sunset)
   $('#loading').hidden = true
   requestAnimationFrame(tick)
 }

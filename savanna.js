@@ -307,8 +307,17 @@ function batch(parent, material = colors, uvMap = null) {
     geo.computeVertexNormals()
     add(geo, color)
   }
-  function muscles(name, volumes, smooth, resolution) {
-    add(sculpt(name, material, volumes, smooth, resolution).clone(), 0xffffff)
+  function muscles(name, volumes, smooth, resolution, tint) {
+    const geo = sculpt(name, material, volumes, smooth, resolution).clone()
+    add(geo, 0xffffff)
+    if (tint) {
+      const { position: p, color: c } = geo.attributes
+      const hue = new T.Color()
+      for (let i = 0; i < p.count; i++) {
+        tint(hue, p.getX(i), p.getY(i), p.getZ(i))
+        c.setXYZ(i, c.getX(i) * hue.r, c.getY(i) * hue.g, c.getZ(i) * hue.b)
+      }
+    }
   }
   function finish() {
     const mesh = new T.Mesh(mergeGeometries(parts), material)
@@ -320,87 +329,126 @@ function batch(parent, material = colors, uvMap = null) {
   return { oval, strand, taper, muscles, profile, finish }
 }
 
-function eyelids(b, side, x, y, z, width, iris) {
-  const s = side,
-    w = width
-  b.oval(eye, s * x, y, z, w, w * 0.72, w * 0.79)
-  b.oval(
-    iris,
-    s * (x + w * 0.39),
-    y,
-    z + w * 0.49,
-    w * 0.64,
-    w * 0.63,
-    w * 0.38,
-    0,
-    0,
-    s * 0.55,
-  )
-  b.oval(
-    eye,
-    s * (x + w * 0.56),
-    y,
-    z + w * 0.67,
-    w * 0.34,
-    w * 0.5,
-    w * 0.21,
-    0,
-    0,
-    s * 0.55,
-  )
-  b.oval(
-    0xfff7dc,
-    s * (x + w * 0.49),
-    y + w * 0.23,
-    z + w * 0.86,
-    w * 0.13,
-    w * 0.13,
-    w * 0.12,
-  )
-  b.strand(
-    0x382620,
-    [
-      [s * (x - w * 0.78), y, z + w * 0.33],
-      [s * x, y + w * 0.68, z + w * 0.38],
-      [s * (x + w * 0.78), y + w * 0.39, z - w * 0.36],
-    ],
-    w * 0.16,
-  )
+const smooth = T.MathUtils.smoothstep
+const shadowFur = new T.Color(0x2b221e)
+const eyeSurface = new T.MeshStandardMaterial({
+  vertexColors: true,
+  roughness: 0.21,
+})
+
+// A single local pivot constricts both apertures vertically, leaving the dark
+// inner corners on the skull. Lids close faster than they reopen.
+function eyes(head, x, y, z, r, iris, angle) {
+  const axis = pivot(head, 0, y, 0)
+  const glass = batch(axis, eyeSurface)
+  for (const side of sides) {
+    const a = side * angle
+    const at = (offset, vertical, w, h, d, color) =>
+      glass.oval(
+        color,
+        side * x + sin(a) * r * offset,
+        r * vertical,
+        z + cos(a) * r * offset,
+        r * w,
+        r * h,
+        r * d,
+        0,
+        side * 0.09,
+        a,
+      )
+    at(0, 0, 1, 0.59, 0.45, eye)
+    at(0.34, 0, 0.58, 0.51, 0.175, iris)
+    at(0.47, 0, 0.31, 0.375, 0.086, 0x110c09)
+    at(0.56, 0.235, 0.089, 0.076, 0.048, 0xfaf7e8)
+  }
+  glass.finish()
+  return (t, period) => {
+    const cycle = T.MathUtils.euclideanModulo(t + 0.1 * sin(0.44 * t), period)
+    axis.scale.y =
+      0.05 +
+      0.95 * smooth(Math.abs(cycle - 0.11), 0.009, cycle < 0.11 ? 0.098 : 0.152)
+  }
+}
+
+// Shift the pigmentation over continuous cheek, brow and muzzle surfaces.
+// The orbital marking and tear line stay flush as the animal turns its head.
+function maskTint(tiger, color) {
+  const base = new T.Color(color)
+  const cheek = new T.Color(tiger ? 0xfff8ed : 0xe7cc9f)
+  const nose = new T.Color(tiger ? 0xceb89e : 0x955831)
+  return (c, x, y, z) => {
+    const u = Math.abs(x)
+    const eyeDist = ((u - 0.096) / 0.046) ** 2 + ((y - 0.049) / 0.031) ** 2
+    c.copy(base)
+    c.lerp(
+      cheek,
+      0.85 * smooth(z, 0.213, 0.355) * (1 - smooth(y, -0.064, -0.009)),
+    )
+    c.lerp(nose, (1 - smooth(u, 0.025, 0.064)) * smooth(z, 0.31, 0.397))
+    c.lerp(
+      cheek,
+      0.75 *
+        Math.exp(-(((u - 0.112) / 0.063) ** 2 + ((y - 0.02) / 0.036) ** 2)) *
+        smooth(z, 0.185, 0.249),
+    )
+    c.lerp(shadowFur, 0.94 * Math.exp(-eyeDist) * smooth(z, 0.184, 0.266))
+    if (tiger) {
+      // Broken chevrons above the eyes, swept vertical bars at the temples.
+      const edge =
+        y + 0.1 * u + 0.013 * sin(72 * u + 19 * y) + 0.007 * sin(z * 65)
+      const crown = 1 - smooth(Math.abs(sin(edge * 71)), 0.21, 0.64)
+      const bar =
+        1 -
+        smooth(Math.abs(sin(46 * z + 13 * y + 0.46 * cos(49 * y))), 0.32, 0.71)
+      const mask = Math.max(
+        crown * smooth(y, 0.087, 0.141) * smooth(z, 0.06, 0.19),
+        bar * smooth(u, 0.1, 0.16) * smooth(0.28 - z, 0, 0.083),
+      )
+      c.lerp(shadowFur, mask)
+    }
+  }
 }
 
 export function giraffe(g, mat) {
   const skin = mat.clone()
   skin.vertexColors = true
-  const pattern = (x, y, z) => [(z + 0.5 * x) / 2.18, (y + 0.28 * x) / 2.18]
+  const pattern = (x, y, z) => [(z + 0.41 * x) / 2.07, (y + 0.22 * x) / 2.07]
   const top = pivot(g)
   const flank = batch(top, skin, pattern),
     legs = batch(g, skin, pattern),
     plain = batch(g)
   const upper = [
-    [0, 2.13, -0.12, 0.448, 0.563, 0.91],
+    [0, 2.1, -0.12, 0.454, 0.569, 0.958],
     [0, 2.15, 0.445, 0.435, 0.582, 0.59],
-    [0, 2.08, -0.669, 0.406, 0.441, 0.436],
-    [0, 2.48, 0.535, 0.312, 0.394, 0.439],
-    [0, 2.27, 0.744, 0.31, 0.481, 0.352],
+    [0, 2.049, -0.669, 0.405, 0.452, 0.456],
+    [0, 2.475, 0.501, 0.313, 0.403, 0.5],
+    [0, 2.266, 0.74, 0.311, 0.49, 0.366],
   ]
   for (const s of sides) {
     upper.push(
-      [s * 0.227, 2.016, -0.68, 0.215, 0.486, 0.303],
+      [s * 0.227, 1.974, -0.68, 0.204, 0.493, 0.306],
       [s * 0.225, 2.15, 0.6, 0.225, 0.55, 0.265],
     )
     for (const front of [false, true]) {
       const x = s * 0.27,
         z = front ? 0.667 : -0.69,
-        step = (front ? 1 : -1) * s * 0.137
+        step = (front ? 1 : -1) * s * 0.182
       const footZ = z + step
-      const kneeZ = z + (front ? 0.01 : -0.225) + step * 0.45
+      const kneeZ = z + (front ? 0.002 : -0.183) + step * 0.55
       legs.profile(0xffffff, [
         [x, 0.657, kneeZ * 0.77 + footZ * 0.23, 0.051, 0.054],
         [x, 0.855, kneeZ, 0.057, 0.071],
         [x, 0.96, kneeZ, 0.081, 0.092],
         [x, 1.024, kneeZ, 0.076, 0.092],
         [x, 1.13, kneeZ * 0.86 + z * 0.14, 0.071, 0.088],
-        [x, 1.45, kneeZ * 0.38 + z * 0.62, 0.089, front ? 0.11 : 0.145],
+        [x, 1.35, kneeZ * 0.54 + z * 0.46, 0.086, front ? 0.097 : 0.124],
+        [
+          x,
+          1.53,
+          kneeZ * 0.2 + z * 0.8 + (front ? 0 : 0.066),
+          front ? 0.108 : 0.137,
+          front ? 0.116 : 0.194,
+        ],
         [x, 1.75, z, 0.135, front ? 0.156 : 0.186],
         [x, 1.94, z, 0.151, 0.19],
       ])
@@ -433,7 +481,9 @@ export function giraffe(g, mat) {
   // Taper from the withers to the poll. The head, mane and ossicones pivot
   // with this frame, so the chin stays attached through a long browsing arc.
   const neck = pivot(g, 0, 2.49, 0.647)
-  const cervical = batch(neck, skin, pattern),
+  const cervical = batch(neck, skin, (x, y, z) =>
+      pattern(x, y + 2.49, z + 0.647),
+    ),
     bristles = batch(neck)
   const occiput = [0, 2.052, 0.765]
   const axis = (t) => [0, t * occiput[1], t * occiput[2] + 0.09 * sin(t * PI)]
@@ -462,11 +512,41 @@ export function giraffe(g, mat) {
   const head = pivot(neck, ...occiput)
   const face = batch(head),
     ears = []
-  face.oval(0xc28c50, 0, 0.044, 0.09, 0.169, 0.202, 0.238)
-  face.oval(0xe1b26f, 0, -0.025, 0.244, 0.137, 0.155, 0.256, 0.362)
-  face.oval(0xb38a61, 0, -0.109, 0.419, 0.128, 0.104, 0.142, 0.225)
-  face.oval(0x604434, 0, -0.17, 0.45, 0.123, 0.028, 0.11)
-  face.oval(0xefe0c6, 0, -0.189, 0.309, 0.103, 0.059, 0.209, 0.167)
+  const buff = new T.Color(0xdab984),
+    bridge = new T.Color(0x8a593b),
+    lipTone = new T.Color(0x745646)
+  face.muscles(
+    'giraffe-face',
+    [
+      [0, 0.026, 0.091, 0.168, 0.199, 0.248],
+      [0, 0.038, 0.221, 0.128, 0.158, 0.176],
+      [0, -0.015, 0.307, 0.108, 0.128, 0.176],
+      [0, -0.068, 0.409, 0.102, 0.108, 0.117],
+      [0, -0.112, 0.474, 0.128, 0.079, 0.117],
+      [0, -0.146, 0.254, 0.108, 0.076, 0.189],
+      ...sides.map((s) => [s * 0.126, 0.096, 0.151, 0.056, 0.068, 0.083]),
+    ],
+    0.033,
+    36,
+    (c, x, y, z) => {
+      const side = Math.abs(x)
+      const fleck = sin(z * 49 + 0.7 * sin(y * 67)) * cos(y * 39 + sin(x * 56))
+      c.copy(bridge).lerp(buff, smooth(z + 0.027 * fleck, 0.019, 0.274))
+      c.lerp(
+        bridge,
+        0.62 * smooth(fleck, 0.19, 0.46) * (1 - smooth(z, 0.12, 0.29)),
+      )
+      c.lerp(lipTone, smooth(z, 0.369, 0.562))
+      c.lerp(
+        shadowFur,
+        0.86 *
+          Math.exp(-(((z - 0.18) / 0.05) ** 2 + ((y - 0.096) / 0.038) ** 2)) *
+          smooth(side, 0.094, 0.151),
+      )
+    },
+  )
+  face.oval(0x443125, 0, -0.177, 0.462, 0.119, 0.02, 0.103)
+
   for (const s of sides) {
     face.taper(
       0xb88550,
@@ -476,17 +556,24 @@ export function giraffe(g, mat) {
       0.032,
     )
     face.oval(0x563322, s * 0.108, 0.38, -0.015, 0.045, 0.057, 0.047)
-    face.oval(0x774327, s * 0.125, 0.089, 0.055, 0.054, 0.105, 0.162)
-    face.oval(0xe8c890, s * 0.146, 0.134, 0.164, 0.051, 0.065, 0.093)
-    eyelids(face, s, 0.157, 0.111, 0.175, 0.044, 0x542e1a)
+    face.strand(
+      0xc29865,
+      [
+        [s * 0.159, 0.142, 0.121],
+        [s * 0.179, 0.14, 0.158],
+        [s * 0.156, 0.127, 0.218],
+      ],
+      0.012,
+    )
+
     face.oval(
       0x45342b,
-      s * 0.076,
-      -0.087,
-      0.523,
-      0.036,
-      0.019,
-      0.037,
+      s * 0.085,
+      -0.086,
+      0.548,
+      0.028,
+      0.013,
+      0.024,
       0,
       s * 0.34,
     )
@@ -516,9 +603,11 @@ export function giraffe(g, mat) {
     ears.push(ear)
   }
   face.finish()
+  const blink = eyes(head, 0.174, 0.102, 0.177, 0.035, 0x70432c, 1.03)
   const lip = pivot(head, 0, -0.172, 0.369)
   const jaw = batch(lip)
-  jaw.oval(0xc9a87e, 0, -0.032, 0.056, 0.114, 0.045, 0.124)
+  jaw.oval(0xae926c, 0, -0.031, 0.044, 0.113, 0.044, 0.138)
+  jaw.oval(0x825f43, 0, -0.022, 0.121, 0.106, 0.033, 0.07)
   jaw.finish()
   const tail = pivot(g, 0, 2.233, -1.015),
     tuft = batch(tail)
@@ -545,15 +634,25 @@ export function giraffe(g, mat) {
     )
   tuft.finish()
   return (t) => {
+    blink(t, 5.31)
     top.scale.x = 1 + 0.013 * sin(t * 1.31)
-    neck.rotation.x =
-      0.025 +
-      0.089 * sin(t * 0.51) +
-      0.31 * Math.pow(0.5 + 0.5 * cos(0.327 * t), 8)
-    neck.rotation.z = 0.078 * sin(0.52 * t)
-    head.rotation.y = 0.466 * sin(t * 0.47) + 0.11 * sin(1.23 * t)
-    head.rotation.x = 0.06 - 0.52 * neck.rotation.x + 0.11 * sin(1.2 * t)
-    lip.rotation.x = 0.073 + 0.073 * sin(t * 5.1)
+    // The poll compensates for the changing neck angle. Chewing tracks a
+    // lateral elliptical cycle interspersed with short pauses.
+    const browse = smooth(cos(0.324 * t + 0.17 * sin(0.51 * t)), 0.29, 0.967)
+    const chew = smooth(cos(0.79 * t), -0.92, -0.32)
+    const bite = t * 5.71 + 0.25 * sin(t * 1.17)
+    neck.rotation.x = 0.035 + 0.044 * sin(0.56 * t) + 0.521 * browse
+    neck.rotation.z = 0.053 * sin(0.46 * t) + 0.038 * browse
+    head.rotation.y =
+      0.384 * Math.tanh(1.62 * sin(t * 0.45)) + 0.093 * sin(t * 1.23)
+    head.rotation.x =
+      0.064 -
+      0.67 * neck.rotation.x +
+      0.082 * sin(t * 1.19) +
+      0.021 * chew * cos(bite)
+    lip.rotation.x = 0.013 + 0.119 * chew * (0.5 + 0.5 * sin(bite))
+    lip.position.x = 0.013 * cos(bite) * chew
+    lip.position.z = 0.369 + 0.005 * sin(bite) * chew
     ears.forEach((e, i) => {
       e.rotation.z =
         (i ? 1 : -1) *
@@ -566,47 +665,48 @@ export function giraffe(g, mat) {
 // Broad scapulae and pelvis are blended into the back. The stifle projects
 // forward, and the hock bends back over the rear paw (digitigrade stance).
 export function bigCat(g, color, isTiger = false) {
-  const tawny = new T.Color(color)
+  const tawny = new T.Color(color).lerp(
+    new T.Color(0x97806c),
+    isTiger ? 0 : 0.2,
+  )
   const fur = new T.MeshStandardMaterial({
     color: tawny,
     vertexColors: true,
     roughness: 0.94,
     map: catCoat(isTiger),
   })
-  const uv = (x, y, z) => [
-    0.5 + 0.425 * z + 0.065 * x,
-    Math.max(0.012, (y - 0.26) * 0.98),
-  ]
+  const uv = (x, y, z) => [0.5 + 0.425 * z + 0.065 * x, 0.035 + 0.84 * y]
   const dark = 0x392a25
   const white = isTiger ? 0xfdf8ef : 0xf5dbb3
-  const belly = isTiger ? 0xebe5dc : 0xe1be8c
+  const belly = isTiger ? 0xddd9d2 : 0xf9eee2
   const body = pivot(g)
   const back = batch(body, fur, uv)
   const muscles = [
-    [0, 0.729, -0.052, 0.277, 0.286, 0.734],
+    [0, 0.747, -0.052, 0.267, 0.28, 0.759],
     [0, 0.703, 0.268, 0.294, 0.323, 0.425],
-    [0, 0.776, -0.565, 0.251, 0.253, 0.294],
+    [0, 0.807, -0.565, 0.248, 0.246, 0.303],
     [0, 0.833, 0.564, 0.248, 0.264, 0.331],
-    [0, 0.921, 0.732, 0.219, 0.221, 0.228],
+    [0, 0.907, 0.709, 0.213, 0.213, 0.227],
   ]
-  const paws = batch(g),
-    legs = batch(g, fur, uv)
+  const legs = batch(g, fur, uv)
   for (const s of sides) {
     muscles.push(
       [s * 0.154, 0.776, 0.442, 0.147, 0.284, 0.226],
-      [s * 0.14, 0.691, -0.555, 0.16, 0.314, 0.234],
+      [s * 0.14, 0.701, -0.555, 0.154, 0.323, 0.239],
     )
     for (const front of [false, true]) {
       const x = s * 0.178,
         z = front ? 0.464 : -0.571
-      const offset = (front ? 1 : -1) * s * 0.078
+      const offset = (front ? 1 : -1) * s * 0.126
       const paw = z + offset
-      const mid = z + (front ? -0.078 : 0.134)
-      const low = z + (front ? 0.008 : -0.11) + offset * 0.69
-      const wrist = [x, front ? 0.17 : 0.248, low]
-      const a = front ? 0.17 : 0.248
+      const mid = z + (front ? -0.044 : 0.108) + offset * 0.52
+      const low = z + (front ? 0.019 : -0.088) + offset * 0.93
+      const a = front ? 0.177 : 0.25
       legs.profile(0xffffff, [
-        [x, a - 0.017, low, 0.054, 0.067],
+        [x, 0.03, paw + 0.024, 0.072, 0.088],
+        [x, 0.072, paw + 0.013, 0.083, 0.103],
+        [x, 0.114, paw - 0.009, 0.061, 0.069],
+        [x, a - 0.025, low, 0.065, 0.072],
         [x, a + 0.027, low, 0.068, 0.073],
         [x, 0.36, (mid + low) * 0.5, 0.072, 0.09],
         [x, 0.442, mid, 0.089, 0.101],
@@ -614,43 +714,24 @@ export function bigCat(g, color, isTiger = false) {
         [x, 0.625, z + (mid - z) * 0.58, 0.13, 0.167],
         [x, 0.748, z, 0.131, 0.159],
       ])
-      paws.oval(belly, ...wrist, 0.066, 0.079, 0.065)
-      paws.taper(belly, wrist, [x, 0.065, paw], 0.062, 0.063)
-      paws.oval(belly, x, 0.066, paw + 0.021, 0.084, 0.068, 0.112)
       for (let toe = 0; toe < 4; toe++) {
         const t = toe - 1.5
-        paws.oval(
-          white,
-          x + t * 0.041,
+        legs.oval(
+          belly,
+          x + t * 0.038,
           0.043,
-          paw + 0.115 - 0.012 * t * t,
-          0.026,
-          0.043,
-          0.056,
+          paw + 0.098 - 0.013 * t * t,
+          0.029,
+          0.044,
+          0.059,
         )
-      }
-      if (isTiger) {
-        for (let j = 0; j < 3; j++) {
-          const y = 0.23 + j * 0.071
-          const z0 = low + ((mid - low) * (y - wrist[1])) / (0.465 - wrist[1])
-          paws.strand(
-            dark,
-            [
-              [x + s * 0.038, y, z0 - 0.043],
-              [x + s * 0.071, y - 0.017, z0],
-              [x + s * 0.034, y + 0.006, z0 + 0.056],
-            ],
-            0.009,
-          )
-        }
       }
     }
   }
   back.muscles('cat-shoulders', muscles, 0.088, 46)
   back.finish()
   legs.finish()
-  paws.finish()
-  const head = pivot(g, 0, 0.943, 0.807)
+  const head = pivot(g, 0, 0.919, 0.791)
   const face = batch(head)
   if (!isTiger) {
     const mane = batch(body)
@@ -661,153 +742,159 @@ export function bigCat(g, color, isTiger = false) {
   const skull = batch(
     head,
     new T.MeshStandardMaterial({
-      color,
       vertexColors: true,
-      roughness: 0.9,
+      roughness: 0.92,
       map: catCoat(isTiger, true),
     }),
     (x, y, z) => [
-      Math.min(0.99, (0.433 - z + Math.abs(x) * 0.54) * 1.65),
-      0.517 + y * 2.08,
+      Math.min(0.99, (0.452 - z + Math.abs(x) * 0.38) * 1.8),
+      0.51 + y * 2.05,
     ],
   )
   skull.muscles(
-    'cat-head',
+    'feline-skull',
     [
-      [0, 0.011, 0.101, 0.213, 0.204, 0.253],
-      [0, 0.065, 0.195, 0.169, 0.143, 0.164],
-      [0, 0.021, 0.291, 0.089, 0.089, 0.131],
-      ...sides.map((s) => [s * 0.122, -0.024, 0.158, 0.094, 0.123, 0.141]),
+      [0, 0.016, 0.082, 0.2, 0.194, 0.222],
+      [0, 0.049, 0.182, 0.163, 0.149, 0.152],
+      [0, 0.01, 0.27, 0.083, 0.097, 0.112],
+      [0, -0.026, 0.334, 0.066, 0.065, 0.071],
+      ...sides.flatMap((s) => [
+        [s * 0.121, -0.024, 0.153, 0.089, 0.122, 0.129],
+        [s * 0.086, 0.091, 0.247, 0.079, 0.044, 0.064],
+        [s * 0.063, -0.068, 0.319, 0.079, 0.063, 0.085],
+        [s * 0.157, -0.056, 0.111, 0.053, 0.094, 0.079],
+      ]),
     ],
-    0.042,
-    36,
+    0.041,
+    42,
+    maskTint(isTiger, color),
   )
   skull.finish()
-  face.oval(dark, 0, -0.091, 0.327, 0.138, 0.038, 0.092)
-  face.oval(white, 0, -0.117, 0.325, 0.111, 0.051, 0.086)
-  face.oval(0x402c29, 0, -0.004, 0.405, 0.072, 0.038, 0.036)
-  face.oval(0xae7767, 0, 0.005, 0.421, 0.061, 0.024, 0.018)
+  const blink = eyes(
+    head,
+    0.096,
+    0.049,
+    0.317,
+    0.027,
+    isTiger ? 0x7d9ea1 : 0xb18445,
+    0.54,
+  )
+
+  // Broad nasal leather narrows down to the central philtrum.
+  face.profile(isTiger ? 0x986055 : 0x432e29, [
+    [0, -0.063, 0.404, 0.006, 0.005],
+    [0, -0.049, 0.405, 0.034, 0.014],
+    [0, -0.035, 0.404, 0.06, 0.021],
+    [0, -0.02, 0.398, 0.064, 0.021],
+    [0, -0.011, 0.389, 0.035, 0.017],
+    [0, -0.009, 0.381, 0.008, 0.008],
+  ])
+  face.strand(
+    0x38241e,
+    [
+      [0, -0.055, 0.409],
+      [0, -0.082, 0.399],
+      [0, -0.11, 0.385],
+    ],
+    0.003,
+  )
+  const jaw = pivot(head, 0, -0.093, 0.181)
+  const mandible = batch(jaw)
+  mandible.oval(0x372725, 0, -0.028, 0.123, 0.115, 0.025, 0.095)
+  mandible.oval(
+    isTiger ? 0xd5cdc1 : 0xc3a77c,
+    0,
+    -0.054,
+    0.118,
+    0.094,
+    0.044,
+    0.094,
+  )
+  mandible.finish()
   const ears = []
   for (const s of sides) {
-    face.oval(white, s * 0.069, -0.046, 0.333, 0.083, 0.068, 0.091)
-    face.oval(0x211717, s * 0.043, 0, 0.434, 0.019, 0.011, 0.008)
     face.oval(
-      white,
-      s * 0.109,
-      0.068,
-      0.296,
-      0.067,
-      0.042,
-      0.038,
+      0x241915,
+      s * 0.039,
+      -0.032,
+      0.42,
+      0.015,
+      0.007,
+      0.006,
       0,
-      s * 0.19,
-      s * 0.47,
+      s * 0.38,
     )
-    face.oval(
-      color,
-      s * 0.107,
-      0.115,
-      0.278,
-      0.078,
-      0.031,
-      0.059,
-      0,
-      s * 0.18,
-      s * 0.49,
-    )
-    eyelids(face, s, 0.103, 0.073, 0.328, 0.03, isTiger ? 0x90b4c0 : 0xb5812d)
     face.strand(
       dark,
       [
-        [s * 0.075, 0.067, 0.34],
-        [s * 0.066, 0.043, 0.355],
-        [s * 0.073, 0.032, 0.365],
+        [s * 0.059, -0.111, 0.386],
+        [s * 0.101, -0.119, 0.343],
+        [s * 0.128, -0.093, 0.285],
       ],
-      0.008,
+      0.004,
     )
-    for (let j = 0; j < 5; j++) {
-      const y = -0.075 + j * 0.011
-      face.oval(
-        0x453629,
-        s * (0.089 + 0.013 * (j % 2)),
-        y,
-        0.412,
-        0.005,
-        0.005,
-        0.005,
-      )
+    face.strand(
+      shadowFur,
+      [
+        [s * 0.119, 0.056, 0.305],
+        [s * 0.101, 0.064, 0.318],
+        [s * 0.075, 0.049, 0.333],
+        [s * 0.068, 0.022, 0.347],
+        [s * 0.073, 0.001, 0.365],
+      ],
+      0.0045,
+    )
+    for (let j = 0; j < 8; j++) {
+      const y = -0.088 + j * 0.0053,
+        turn = sin(j * 2.41)
+      const q = 0.095 + 0.014 * turn
+      const z =
+        0.319 +
+        0.085 *
+          Math.sqrt(
+            Math.max(
+              0,
+              1 - ((q - 0.063) / 0.079) ** 2 - ((y + 0.068) / 0.063) ** 2,
+            ),
+          )
+      face.oval(dark, s * q, y, z, 0.0032, 0.003, 0.003)
       face.strand(
         cream,
         [
-          [s * 0.1, y, 0.4],
-          [s * 0.172, y + 0.009, 0.417],
-          [s * (0.235 + 0.021 * sin(j)), y - 0.016 + 0.008 * j, 0.389],
+          [s * q, y, z],
+          [s * 0.158, y + 0.002, z + 0.018],
+          [s * (0.222 + 0.029 * turn), y - 0.052 + j * 0.009, z - 0.032],
         ],
-        0.00135,
+        0.00074,
       )
     }
-    if (isTiger) {
-      // White cheek ruffs, broken forehead chevrons and black eye bars.
-      for (let j = 0; j < 3; j++) {
-        const y = 0.113 - 0.073 * j
-        face.taper(
-          white,
-          [s * 0.161, y, 0.214],
-          [s * 0.23, y - 0.053, 0.149],
-          0.052,
-        )
-        face.strand(
-          dark,
-          [
-            [s * 0.154, y + 0.01, 0.28],
-            [s * 0.197, y - 0.018, 0.244],
-            [s * 0.218, y - 0.041, 0.169],
-          ],
-          0.008,
-        )
-      }
-      for (let j = 0; j < 3; j++) {
-        const y = 0.159 + 0.019 * j,
-          z = 0.29 - 0.03 * j
-        face.strand(
-          dark,
-          [
-            [s * 0.006, y, z],
-            [s * 0.045, y + 0.007, z - 0.005],
-            [s * (0.111 - 0.01 * j), y - 0.013, z - 0.041],
-          ],
-          0.008,
-        )
-      }
-    }
-    const ear = pivot(head, s * 0.145, 0.139, 0.043),
-      cupped = batch(ear)
-    cupped.oval(
-      isTiger ? dark : 0x714427,
-      s * 0.026,
-      0.031,
+    const ear = pivot(head, s * 0.135, 0.129, 0.038)
+    const shell = batch(ear)
+    shell.oval(
+      isTiger ? 0x2c251f : 0x674126,
+      s * 0.018,
+      0.03,
       0,
+      0.059,
       0.066,
-      0.073,
-      0.04,
+      0.035,
       0,
-      -s * 0.43,
+      -s * 0.39,
     )
-    cupped.oval(
-      white,
-      s * 0.023,
-      0.033,
-      0.019,
-      0.056,
-      0.06,
-      0.032,
+    shell.oval(
+      isTiger ? 0xab9682 : 0x876348,
+      s * 0.017,
+      0.034,
+      0.016,
+      0.05,
+      0.052,
+      0.025,
       0,
-      -s * 0.43,
+      -s * 0.39,
     )
-    cupped.oval(0x835846, s * 0.024, 0.035, 0.037, 0.043, 0.039, 0.018)
-    if (isTiger)
-      cupped.oval(white, s * 0.024, 0.049, -0.036, 0.036, 0.031, 0.017)
-    cupped.finish()
+    shell.oval(0x543a2d, s * 0.014, 0.027, 0.028, 0.035, 0.041, 0.02)
+    if (isTiger) shell.oval(white, s * 0.016, 0.052, -0.03, 0.031, 0.023, 0.009)
+    shell.finish()
     ears.push(ear)
   }
   face.finish()
@@ -839,10 +926,19 @@ export function bigCat(g, color, isTiger = false) {
   )
   brush.finish()
   return (t) => {
-    body.scale.x = 1 + 0.019 * sin(1.62 * t)
+    blink(t, isTiger ? 4.96 : 3.82)
+    const breath = sin(1.62 * t + 0.15 * sin(t * 0.42))
+    jaw.rotation.x =
+      0.004 + 0.033 * (1 + breath) * smooth(cos(0.51 * t), -0.53, 0.73)
+    body.scale.x = 1 + 0.016 * breath
     body.scale.y = 1 + 0.006 * sin(1.62 * t)
-    head.rotation.y = 0.32 * sin(0.63 * t) + 0.153 * cos(1.23 * t)
-    head.rotation.x = 0.092 * sin(0.74 * t) + 0.067 * cos(1.48 * t)
+    const interest = Math.tanh(2.2 * sin(0.47 * t + 0.29 * cos(0.24 * t)))
+    head.rotation.y =
+      (isTiger ? 1 : -1) * (0.174 + 0.215 * interest) + 0.043 * sin(1.17 * t)
+    head.rotation.x =
+      0.108 + 0.042 * cos(t * 0.81) + 0.24 * smooth(sin(0.396 * t), 0.63, 0.998)
+    head.rotation.z = 0.039 * interest
+    head.position.y = 0.919 + 0.006 * breath - 0.017 * head.rotation.x
     tail.rotation.y = 0.511 * sin(1.33 * t) + 0.169 * cos(2.52 * t)
     tail.rotation.z = 0.286 * sin(1.86 * t)
     ears.forEach((e, i) => {

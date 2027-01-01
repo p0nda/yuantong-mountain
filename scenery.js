@@ -1,11 +1,12 @@
+import { buildGround, pavedPath } from './terrain.js'
 import { buildCity } from './city.js'
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { groundMaterial, pathMaterial } from './surfaces.js'
-import { grain, sky, flagstoneTex } from './materials.js'
+import { groundMaterial, pathMaterial, footwaySurface } from './surfaces.js'
+import { grain, sky } from './materials.js'
 import { forest } from './forest.js'
 import { buildArchitecture } from './architecture.js'
-import { borderPlanting, bench, benchSite, isBench } from './garden.js'
+import { borderPlanting, bench, benchSite } from './garden.js'
 import { stops, height, pip, polyEdgeDist } from './park.js'
 import {
   ZOO_BOUNDARY,
@@ -14,7 +15,6 @@ import {
   ENCLOSURES,
   WATER,
   CLIFFS,
-  FOREST_ZONE,
   MONUMENTS,
   RIDES,
   BUILDINGS,
@@ -29,8 +29,6 @@ const X_MIN = -580,
   X_MAX = 580,
   Z_MIN = -400,
   Z_MAX = 400
-const GRID_NX = 220,
-  GRID_NZ = 156
 
 // Fast 256 x 256 spatial clearance grid so trees/lamps/hedges never block roads or exhibits.
 function buildClearanceGrid() {
@@ -173,65 +171,43 @@ function buildClearanceGrid() {
   }
 }
 
-// Build continuous ribbon geometry draped along a polyline of [x, z] points.
-function ribbonGeo(pts, width, yOffset, uvAlong = 4, uvAcross = 5.1) {
-  const half = width * 0.5
-  const pos = [],
-    uv = [],
-    idx = []
-  let dist = 0
-  // Subdivide segments longer than 3.5 m so ribbon hugs DEM slopes cleanly
-  const dense = [pts[0]]
-  for (let i = 0; i < pts.length - 1; i++) {
-    const [ax, az] = pts[i],
-      [bx, bz] = pts[i + 1]
-    const len = Math.hypot(bx - ax, bz - az)
-    const steps = Math.max(1, Math.ceil(len / 3.5))
-    for (let s = 1; s <= steps; s++) {
-      const t = s / steps
-      dense.push([ax + (bx - ax) * t, az + (bz - az) * t])
+// The coarse grid is fine for scattered forest cover. Along a path edge,
+// test the actual segment and half-width so narrow beds stay off the paving.
+function pathMask() {
+  const bins = new Map()
+  const key = (x, z) => Math.floor(x / 16) + 128 * Math.floor(z / 16)
+  for (const { pts, width } of PATHS) {
+    for (let i = 1; i < pts.length; i++) {
+      const [ax, az] = pts[i - 1],
+        [bx, bz] = pts[i]
+      const dx = bx - ax,
+        dz = bz - az,
+        r = width / 2
+      const segment = { ax, az, dx, dz, r, l2: dx * dx + dz * dz || 1 }
+      for (
+        let x = Math.floor((Math.min(ax, bx) - r - 2) / 16);
+        x <= Math.floor((Math.max(ax, bx) + r + 2) / 16);
+        x++
+      )
+        for (
+          let z = Math.floor((Math.min(az, bz) - r - 2) / 16);
+          z <= Math.floor((Math.max(az, bz) + r + 2) / 16);
+          z++
+        ) {
+          const k = x + 128 * z
+          if (!bins.has(k)) bins.set(k, [])
+          bins.get(k).push(segment)
+        }
     }
   }
-  const n = dense.length
-  for (let i = 0; i < n; i++) {
-    const prev = dense[Math.max(0, i - 1)]
-    const next = dense[Math.min(n - 1, i + 1)]
-    let tx = next[0] - prev[0],
-      tz = next[1] - prev[1]
-    const tl = Math.hypot(tx, tz) || 1
-    tx /= tl
-    tz /= tl
-    const nx = -tz,
-      nz = tx
-    if (i > 0)
-      dist += Math.hypot(
-        dense[i][0] - dense[i - 1][0],
-        dense[i][1] - dense[i - 1][1],
-      )
-    const [cx, cz] = dense[i]
-    for (const side of [-1, 1]) {
-      const px = cx + nx * half * side
-      const pz = cz + nz * half * side
-      pos.push(px, height(px, pz) + yOffset, pz)
-      uv.push(
-        (side === 1 ? width / uvAcross : 0) + 0.5 - width / (2 * uvAcross),
-        dist / uvAlong,
-      )
-    }
-    if (i < n - 1) {
-      const k = i * 2
-      idx.push(k, k + 2, k + 1, k + 1, k + 2, k + 3)
-    }
-  }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
-  geo.setIndex(idx)
-  geo.computeVertexNormals()
-  return geo
+  return (x, z, margin) =>
+    bins.get(key(x, z))?.some(({ ax, az, dx, dz, r, l2 }) => {
+      const t = T.MathUtils.clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1)
+      return (x - ax - t * dx) ** 2 + (z - az - t * dz) ** 2 < (r + margin) ** 2
+    }) ?? false
 }
 
-// Build real 3D stepped granite stairs & iron handrails for all 18 OSM staircases.
+// Build real 3D stepped granite stairs & iron handrails for all mapped staircases.
 function buildStepsMeshes(scene) {
   const stepGeos = []
   const railGeos = []
@@ -331,7 +307,8 @@ export function build(scene, route) {
   const groups = new Map(),
     tiles = [],
     animations = []
-  let seed = 884
+  // Keep the existing planting seed independent of terrain tessellation.
+  let seed = 1564178422
   const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647
   const shapes = {
     box: new T.BoxGeometry(),
@@ -350,81 +327,8 @@ export function build(scene, route) {
     groups.get(key).items.push([m, new T.Color(color)])
   }
 
-  // 1. Real DEM Terrain Mesh (1160 x 800 m, excavating Monkey Hill moat way/1137593421)
-  const ground = new T.PlaneGeometry(
-    X_MAX - X_MIN,
-    Z_MAX - Z_MIN,
-    GRID_NX,
-    GRID_NZ,
-  ).rotateX(-Math.PI / 2)
-  ground.translate((X_MIN + X_MAX) * 0.5, 0, (Z_MIN + Z_MAX) * 0.5)
-  // Concentrate vertices under the narrow moat, so a triangle cannot bridge
-  // the outer walk and the rocks. Keep distant terrain at its original cost.
-  const [mx, mz] = MONKEY_HILL.center
-  function refine(v, c) {
-    const d = Math.abs(v - c)
-    if (d > 102) return v
-    return (
-      c +
-      Math.sign(v - c) * (d < 72 ? d * 0.39 : 28.08 + ((d - 72) * 73.92) / 30)
-    )
-  }
-  const pos = ground.attributes.position
-  const colors = []
-  for (let i = 0; i < pos.count; i++) {
-    const x = refine(pos.getX(i), mx),
-      z = refine(pos.getZ(i), mz)
-    const y = height(x, z)
-    // Recess the coarse terrain below the constructed plaza and its steps.
-    const forecourt = z > 315 && z < 349 && Math.abs(x - 444) < 19.8
-    pos.setXYZ(i, x, forecourt ? Math.min(y, 11.9) : y, z)
-    const insidePark = pip(x, z, ZOO_BOUNDARY)
-    const inForest = pip(x, z, FOREST_ZONE)
-    const nearRock =
-      pip(x, z, CLIFFS.bare_rock) || polyEdgeDist(x, z, CLIFFS.south_cliff) < 9
-    // Compute local slope tint
-    const sx = height(x + 3, z) - height(x - 3, z)
-    const sz = height(x, z + 3) - height(x, z - 3)
-    const slope = Math.hypot(sx, sz) / 6
-    const n =
-      0.88 + 0.08 * Math.sin(x * 0.14) * Math.cos(z * 0.12) + rand() * 0.09
-    if (nearRock || slope > 0.42) {
-      // Exposed Kunming karst limestone tint
-      colors.push(0.56 * n, 0.55 * n, 0.51 * n)
-    } else if (!insidePark) {
-      // Softly muted urban perimeter outside park wall
-      colors.push(0.52 * n, 0.58 * n, 0.44 * n)
-    } else if (inForest) {
-      colors.push(0.46 * n, 0.57 * n, 0.34 * n)
-    } else {
-      colors.push(0.58 * n, 0.67 * n, 0.39 * n)
-    }
-  }
-  const faces = []
-  for (let i = 0; i < ground.index.count; i += 3) {
-    const ids = [
-      ground.index.getX(i),
-      ground.index.getX(i + 1),
-      ground.index.getX(i + 2),
-    ]
-    const cx = ids.reduce((v, j) => v + pos.getX(j), 0) / 3
-    const cz = ids.reduce((v, j) => v + pos.getZ(j), 0) / 3
-    // Excavate Monkey Hill moat & wall pit completely so 3.4 m moat has zero terrain overlap
-    if (
-      Math.abs(cx - mx) < 28 &&
-      Math.abs(cz - mz) < 28 &&
-      (isInsideMonkeyWall(cx, cz) ||
-        ids.some((j) => isInsideMonkeyWall(pos.getX(j), pos.getZ(j))))
-    )
-      continue
-    faces.push(...ids)
-  }
-  ground.setIndex(faces)
-  ground.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  ground.computeVertexNormals()
-  const land = new T.Mesh(ground, groundMaterial())
-  land.receiveShadow = true
-  scene.add(land)
+  const turf = groundMaterial()
+  buildGround(scene, turf)
 
   buildCity(scene)
   const updateSky = sky(scene)
@@ -442,16 +346,16 @@ export function build(scene, route) {
   )
 
   const clear = buildClearanceGrid()
+  const onPath = pathMask()
 
-  // 2. All 103 real OSM walkways & 18 3D stepped staircases
+  // 2. Mapped walkways and stairs
   const mainGeos = [],
     footGeos = []
   for (const p of PATHS) {
-    if (p.id === 37277942) continue // paved forecourt
-    if (p.kind === 'main')
-      mainGeos.push(ribbonGeo(p.pts, p.width, 0.09, 4, 5.1))
-    else if (p.kind === 'footway')
-      footGeos.push(ribbonGeo(p.pts, p.width, 0.08, 3.6, 3.6))
+    const road = pavedPath(p)
+    if (!road) continue
+    const batch = p.kind === 'main' ? mainGeos : footGeos
+    batch.push(road)
   }
   const mainMat = pathMaterial()
   mainMat.polygonOffset = true
@@ -462,17 +366,7 @@ export function build(scene, route) {
     scene.add(m)
     mainGeos.forEach((g) => g.dispose())
   }
-  const flagTex = flagstoneTex()
-  flagTex.repeat.set(1, 1)
-  const footMat = new T.MeshStandardMaterial({
-    map: flagTex,
-    bumpMap: flagTex,
-    bumpScale: 0.035,
-    roughness: 0.9,
-    side: T.DoubleSide,
-    polygonOffset: true,
-    polygonOffsetFactor: -1,
-  })
+  const footMat = footwaySurface()
   if (footGeos.length) {
     const f = new T.Mesh(mergeGeometries(footGeos), footMat)
     f.receiveShadow = true
@@ -626,7 +520,7 @@ export function build(scene, route) {
     for (const side of [-1, 1]) {
       const p = at(side * (4.8 + rand() * 2.1))
       const inB = isBlossomZone(p.x, p.z)
-      if (!pip(p.x, p.z, ZOO_BOUNDARY)) continue
+      if (!pip(p.x, p.z, ZOO_BOUNDARY) || onPath(p.x, p.z, 0.7)) continue
       if (polyEdgeDist(p.x, p.z, MONKEY_HILL.wall) < 5.5) continue
       if (pip(p.x, p.z, MONKEY_HILL.wall)) continue
       if (pip(p.x, p.z, WATER.pond.pts)) continue
@@ -795,17 +689,64 @@ export function build(scene, route) {
     [-236, -109, 2.18],
     [-222, -109, 1.65],
     [-212, -113, 1.38],
-    [-121, -125, 1.56],
-    [-142, -126, 1.85],
+    [-122, -124, 1.56],
+    [-142, -122, 1.85],
     [-96, -103, 1.24],
   ])
     tree(x, z, 2, size, true)
-  const drawTrees = trees.finish()
+  // Layered planting on the landward side of the enclosures. The bands
+  // follow the mapped edges. Individual trunks and shrubs are estimates.
+  const buffers = [
+    [-155, -119, -114, -124],
+    [-151, -115, -116, -118],
+    [-107, -106, -60, -92],
+    [-104, -100, -63, -87],
+    [132, -143, 197, -105],
+    [143, -136, 191, -108],
+    [46, -85, 93, -90],
+    [52, -92, 100, -98],
+    [-268, -103, -211, -105],
+    [344, 26, 387, 26],
+  ]
+  const yards = [
+    ...ENCLOSURES.carnivore,
+    ENCLOSURES.giraffe,
+    ENCLOSURES.rhino,
+    ENCLOSURES.elephant_main,
+    ENCLOSURES.elephant_west,
+    ...BUILDINGS,
+  ]
+  for (const [ax, az, bx, bz] of buffers) {
+    const len = Math.hypot(bx - ax, bz - az)
+    for (let m = 0; m < len; m += 0.86 + rand() * 0.65) {
+      const t = m / len,
+        x = ax + (bx - ax) * t + rand() * 2 - 1,
+        z = az + (bz - az) * t + rand() * 3 - 1.5
+      if (onPath(x, z, 0.72) || yards.some((y) => pip(x, z, y.pts))) continue
+      const scale = 0.65 + rand() ** 2 * 1.38
+      if (rand() < 0.19 && !onPath(x, z, 1.2))
+        tree(x, z, 2, 0.74 + rand() * 1.06, true)
+      const p = new V(x, height(x, z) - 0.09, z)
+      for (let j = 0; j < 9; j++)
+        spray(
+          p,
+          scale * (0.8 + rand() * 0.87),
+          j * 2.4 + rand(),
+          0.16 + rand() * 1.04,
+        )
+    }
+  }
+  const drawTrees = trees.finish(turf)
   const garden = borderPlanting(
     scene,
     route,
     wind,
-    (x, z) => !isBlossomZone(x, z) || isInsideMonkeyWall(x, z),
+    (x, z) =>
+      !isBlossomZone(x, z) ||
+      onPath(x, z, 0.24) ||
+      isInsideMonkeyWall(x, z) ||
+      pip(x, z, ENCLOSURES.rhino.pts) ||
+      pip(x, z, ENCLOSURES.giraffe.pts),
   )
 
   for (const { shape, items } of groups.values()) {
@@ -843,7 +784,7 @@ export function build(scene, route) {
           tile.boundingSphere.center.distanceTo(camera.position) <
           (tile.userData.shortRange ? 55 : camera.far) +
             tile.boundingSphere.radius
-      animations.forEach((fn) => fn(time))
+      animations.forEach((fn) => fn(time, camera))
     },
   }
 }

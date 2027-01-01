@@ -1,10 +1,18 @@
 # 圆通山 · 昆明动物园三维漫游
 
-[观看 28.6 秒演示视频](previews/yuantong-tour.mp4)　·　[地图数据、实拍出处与误差说明](research/README.md)　·　[猴山俯瞰标尺](previews/monkey-study.jpg)
+[观看 28.6 秒演示视频](previews/yuantong-tour.mp4)　·　[石牌坊与唐继尧墓短片](previews/yuantong-hill-tomb.mp4)　·　[地图数据、实拍出处与误差说明](research/README.md)　·　[猴山俯瞰标尺](previews/monkey-study.jpg)
 
 从临街的东门广场出发，沿入口步道进园。三维场景与导览图共用米制坐标，包含 103 段地图道路、45 处历史点位、14 个跳转站。主游线全长约 2.86 公里，含门前广场与折返路段。
 
 ![东门、猴山、猕猴、亚洲象、白虎及长颈鹿的 WebGL 实际画面](previews/animals.jpg)
+
+[同机位对照图](previews/comparison.jpg)中，左列为 `9517285`，右列为这一轮的 WebGL 画面。东门、樱花道、猴山、非洲狮使用同一组摄影机轨迹与时间点。
+
+## 文物建筑复核
+
+第 6 站从西南侧步道看西牌坊，第 8 站沿环道看唐继尧墓柱廊。两站的定位和视线已调整，主游线保持不变。[实拍依据和推估范围](research/README.md#实拍与建模决策)列出了不同方向的参考照片。
+
+![西牌坊与唐继尧墓的漫游画面](previews/monuments.jpg)
 
 ## 体验
 
@@ -41,9 +49,16 @@
 - 猴山外沿约 44.8 × 24.9 米，挡墙围合约 833 平方米。内部岩岛约 37.6 × 17.9 米，占地约 485 平方米。这两组尺寸分别来自地图中的挡墙与裸岩轮廓。
 - 岩壁高度和沟深、部分建筑用途与立面、树木位置、动物种类和数量仍有估计成分。动物为程序化三维模型，支持观察，未加入喂食等互动。项目不具备测绘精度，实际开放路线和展出情况以园方信息为准。
 
+## 画面与性能
+
+- 东门增加了浮雕、灯笼、店面和石板接缝。猴山按双轮廓细分岩壁，使用三向投影贴合凹面和断层。水池增加石砌池沿和动态波纹。狮虎与长颈鹿调整了体形、面部和皮毛。
+- 地形按 88 块裁剪。步道路基沿铺装三角面调整，另有独立路肩。樱花带按整条路线生成，避开已标绘的步道。林下遮阴按树冠分布预计算。
+- 春日使用 HDR 天空照明，黄昏的日照方向和天空颜色由程序控制。支持浮点渲染的设备还会从深度缓冲计算接触阴影，在显示前处理轮廓锯齿及高光。标准与高清模式分别限制在约 136 万和 360 万像素，兼顾移动设备显存。距相机水平距离超过 110 米时，动物暂停细部动画计算。
+
 ## 构建、检查与录制
 
 - `npm run build` 生成 `dist/`，已有编译好的地理数据，无需联网获取地图。
-- `npm run check-map` 验证园界、地形、猴山双轮廓、14 站落点和游线避让。`npm test` 另启 Chromium 测试导览、测距、望远镜、游乐项目、移动端标尺与光影。用 `CHROME` 指定浏览器可执行文件，用 `SHOTS` 指定截图目录。
+- `npm run check-map` 验证园界、地形、猴山双轮廓、14 站落点、游线避让和实际路面三角形的地形净空。`npm test` 另启 Chromium 测试导览、测距、望远镜、游乐项目、移动端标尺与光影，并检查切换视口和画质后的 WebGL 输出。用 `CHROME` 指定浏览器可执行文件，用 `SHOTS` 指定截图目录。
 - `npm run film` 从同一 WebGL 场景录制 9 个镜头并合成片头、字幕与环境音。依赖 Chromium、带 minterpolate 和 libx264 的 FFmpeg、Noto CJK 黑体和宋体。默认以 896 × 504、4 帧/秒采样并补帧输出 1280 × 720、25 帧/秒 H.264/AAC。可通过 `WIDTH`、`FPS`、`FRAMES` 设置采样宽度、帧率与缓存位置。
-- 数据生成方法见[调研记录](research/README.md)。地图和建筑轮廓 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，以 ODbL 1.0 提供。高程来自 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)。另见 [Poly Haven 材质](public/surfaces/CREDITS.md)和 [EZ-Tree 植被与环境音](public/forest/CREDITS.md)。
+- 只修改一个区域时可运行 `ONLY=monkey,macaques PROBE=1 WIDTH=640 npm run film`。每个镜头只采样首尾两帧，缓存位置会打印到终端。去掉 `PROBE=1` 即可输出带地图与字幕的 `previews/yuantong-monkey-macaques.mp4`，保留完整演示片。用 `ONLY=hill,tomb FPS=3 npm run film` 可单独制作文物建筑短片。可选镜头见 [scripts/shots.mjs](scripts/shots.mjs)。采样宽度须为 16 的倍数。
+- 数据生成方法见[调研记录](research/README.md)。地图和建筑轮廓 © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright)，以 ODbL 1.0 提供。高程来自 [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/)。另见 [天空和地表扫描](public/surfaces/CREDITS.md)、[岩石和墙体扫描](public/karst/CREDITS.md)和 [EZ-Tree 植被与环境音](public/forest/CREDITS.md)。

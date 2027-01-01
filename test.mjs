@@ -43,7 +43,26 @@ try {
   await page.evaluate(() => window.frame())
   await page.waitForSelector('#loading', { state: 'hidden' })
   async function capture(name) {
-    await page.evaluate(() => window.frame())
+    const contrast = await page.evaluate((check) => {
+      window.frame()
+      if (!check) return null
+      // Sample before the browser discards the WebGL back buffer. UI
+      // controls must not hide a failed HDR pass or a blank resized target.
+      const gl = document.querySelector('#view').getContext('webgl2')
+      const w = gl.drawingBufferWidth,
+        h = gl.drawingBufferHeight
+      const pixels = new Uint8Array(4 * w * h)
+      gl.readPixels(0, 0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, pixels)
+      let lo = 255,
+        hi = 0
+      for (let i = 1; i < pixels.length; i += 4 * 113) {
+        lo = Math.min(lo, pixels[i])
+        hi = Math.max(hi, pixels[i])
+      }
+      return hi - lo
+    }, ['east', 'lens-mobile', 'study', 'sunset', 'quality'].includes(name))
+    if (contrast !== null)
+      assert.ok(contrast > 32, `Blank or flat WebGL output in ${name}`)
     if (process.env.SHOTS)
       await page.screenshot({ path: process.env.SHOTS + '/' + name + '.jpg' })
   }

@@ -149,7 +149,7 @@ export function buildSafetyRail(root, wall, offset, y) {
 
 // The tower, ropes, and pool are inferred from the photographs. The column
 // heights are scene parameters, not measurements in the OSM source.
-export function buildClimbingFrames(root, ground, pond) {
+export function buildClimbingFrames(root, ground, pond, stone) {
   const { rod, finish } = steel(root)
   const floor = (x, z) => ground(x, z)?.point.y ?? -1
   const towerX = 7.4,
@@ -222,33 +222,81 @@ export function buildClimbingFrames(root, ground, pond) {
   rope(post(-9.1, 0.4, 4.28), tower(2.85, 1.44, Math.PI), 0.99)
   rope(post(-11.9, 1.4, 4.16), tower(5.92, 2, Math.PI * 0.77), 1.47)
   rope(tower(5.92, 2, 0.26), post(15, -2, floor(15, -2) - 0.14), 0.54)
-  // Shallow basin, stone lip and a short reflection of the sky.
-  const edge = (a) =>
-    new V(
-      pond.u + pond.rx * Math.cos(a),
-      pond.y + 0.045,
-      pond.v + pond.rz * Math.sin(a),
+  // Angular masonry coping around the basin. The bottom of each block
+  // sinks into the excavated rim instead of floating above it like a pipe.
+  const edge = (a) => {
+    const r = 1 + 0.047 * Math.cos(3 * a - 0.4) + 0.033 * Math.sin(5 * a + 0.6)
+    return new V(
+      pond.u + r * pond.rx * Math.cos(a),
+      pond.y - 0.125,
+      pond.v + r * pond.rz * Math.sin(a),
     )
+  }
   const rim = new T.Shape()
-  for (let i = 0; i <= 24; i++) {
-    const p = edge((tau * i) / 24)
+  const curb = new T.BoxGeometry()
+  curb.setAttribute(
+    'color',
+    new T.Float32BufferAttribute(
+      new Float32Array(curb.attributes.position.count * 3).fill(1),
+      3,
+    ),
+  )
+  const border = new T.InstancedMesh(curb, stone, 18)
+  const block = new T.Object3D()
+  for (let i = 0; i < 18; i++) {
+    const p = edge((tau * i) / 18),
+      q = edge((tau * (i + 1)) / 18)
     if (i === 0) rim.moveTo(p.x, -p.z)
     else rim.lineTo(p.x, -p.z)
-    if (i < 24) rod(p, edge((tau * (i + 1)) / 24), 0.108, 0x985638)
+    block.position.copy(p).lerp(q, 0.5)
+    block.rotation.y = -Math.atan2(q.z - p.z, q.x - p.x)
+    block.scale.set(
+      p.distanceTo(q) + 0.04,
+      0.48 + 0.035 * Math.cos(i * 3),
+      0.215,
+    )
+    block.updateMatrix()
+    border.setMatrixAt(i, block.matrix)
+    border.setColorAt(i, new T.Color(i % 3 === 0 ? 0xc49f96 : 0xe2c3b8))
   }
+  rim.closePath()
+  root.add(border)
+  border.castShadow = border.receiveShadow = true
   const pool = new T.Mesh(
     new T.ShapeGeometry(rim).rotateX(-Math.PI / 2),
     new T.MeshStandardMaterial({
-      color: 0x8db4bd,
+      color: 0x72a1aa,
       roughness: 0.09,
-      metalness: 0.72,
+      metalness: 0.26,
       envMapIntensity: 1.32,
       side: T.DoubleSide,
     }),
   )
+  const ripples = { value: 0 }
+  pool.material.customProgramCacheKey = () => 'monkey-shallow-pool'
+  pool.material.onBeforeCompile = (shader) => {
+    shader.uniforms.uPoolClock = ripples
+    shader.vertexShader =
+      'varying vec2 poolCoords;\n' +
+      shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\n poolCoords=position.xz;',
+      )
+    shader.fragmentShader =
+      'varying vec2 poolCoords; uniform float uPoolClock;\n' +
+      shader.fragmentShader.replace(
+        '#include <normal_fragment_maps>',
+        `
+      vec2 p = poolCoords;
+      float t=uPoolClock;
+      vec2 r=vec2(cos(p.x*16.+sin(p.y*12.+t)+t*1.7),sin(p.y*21.-p.x*7.+t*2.1));
+      normal=normalize(normal+mat3(viewMatrix)*vec3(r.x,0.,r.y)*.05);
+    `,
+      )
+  }
   pool.position.y = pond.y
   pool.receiveShadow = true
   root.add(pool)
   finish()
-  return { towerSeat: tower(5.49, 1.65, Math.PI / 2) }
+  return { towerSeat: tower(5.49, 1.65, Math.PI / 2), ripples }
 }

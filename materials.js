@@ -1,4 +1,5 @@
 import * as T from 'three'
+import { HDRLoader } from 'three/addons/loaders/HDRLoader.js'
 const pi = Math.PI
 
 function paint(size, draw, height = size) {
@@ -22,38 +23,30 @@ function paint(size, draw, height = size) {
   return map
 }
 
-// Smooth procedural IBL environment map matching Kunming spring sky + warm hillside ground
-export function parkEnvironment(renderer) {
-  const w = 256,
-    h = 128
-  const canvas = document.createElement('canvas')
-  canvas.width = w
-  canvas.height = h
-  const c = canvas.getContext('2d')
-  const grad = c.createLinearGradient(0, 0, 0, h)
-  grad.addColorStop(0.0, '#1f5b9e')
-  grad.addColorStop(0.32, '#78aad6')
-  grad.addColorStop(0.49, '#dfe9ee')
-  grad.addColorStop(0.52, '#a8b594')
-  grad.addColorStop(0.75, '#6b7752')
-  grad.addColorStop(1.0, '#3e4730')
-  c.fillStyle = grad
-  c.fillRect(0, 0, w, h)
-  // Soft sun lobe matching directional sun direction
-  const sunG = c.createRadialGradient(w * 0.62, h * 0.24, 2, w * 0.62, h * 0.24, 38)
-  sunG.addColorStop(0, 'rgba(255,244,218,0.95)')
-  sunG.addColorStop(0.35, 'rgba(255,228,184,0.45)')
-  sunG.addColorStop(1, 'rgba(255,228,184,0)')
-  c.fillStyle = sunG
-  c.fillRect(0, 0, w, h)
-  const tex = new T.CanvasTexture(canvas)
-  tex.mapping = T.EquirectangularReflectionMapping
-  tex.colorSpace = T.SRGBColorSpace
-  const pmrem = new T.PMREMGenerator(renderer)
-  const env = pmrem.fromEquirectangular(tex).texture
-  tex.dispose()
-  pmrem.dispose()
-  return env
+// A cloud panorama supplies both the visible sky and indirect illumination.
+// Its solar disc is at pixel (609,119) in the 1024 x 512 reference. Limit
+// its energy in the probe: a directional light already represents the sun.
+const skyTurn = (609 / 1024 - 0.5) * Math.PI * 2 - Math.atan2(-26, 42)
+const atmosphere = { value: null }
+export function parkEnvironment(scene, renderer) {
+  new HDRLoader().load(
+    import.meta.env.BASE_URL +
+      'surfaces/kloofendal_48d_partly_cloudy_puresky.hdr',
+    (map) => {
+      const pixels = map.image.data,
+        limit = T.DataUtils.toHalfFloat(8)
+      for (let i = 0; i < pixels.length; i++)
+        pixels[i] = Math.min(limit, pixels[i])
+      map.mapping = T.EquirectangularReflectionMapping
+      map.wrapS = T.RepeatWrapping
+      map.needsUpdate = true
+      atmosphere.value = map
+      const pmrem = new T.PMREMGenerator(renderer)
+      scene.environment = pmrem.fromEquirectangular(map).texture
+      scene.environmentRotation.y = skyTurn
+      pmrem.dispose()
+    },
+  )
 }
 
 export function grain(kind) {
@@ -140,41 +133,6 @@ export function ashlarStone(baseHex = '#9b9a92') {
   })
 }
 
-// Warm sandstone flagstone paving for secondary footways
-export function flagstoneTex() {
-  return paint(512, (c, r, oval) => {
-    c.fillStyle = '#9b9180'
-    c.fillRect(0, 0, 512, 512)
-    const rows = 6,
-      cols = 4
-    const rh = 512 / rows,
-      cw = 512 / cols
-    for (let j = 0; j < rows; j++) {
-      const off = (j % 2) * (cw * 0.42)
-      for (let i = -1; i <= cols; i++) {
-        const x = i * cw + off
-        const y = j * rh
-        const rv = Math.round(182 + (r() - 0.5) * 28)
-        const gv = Math.round(173 + (r() - 0.5) * 24)
-        const bv = Math.round(154 + (r() - 0.5) * 22)
-        c.fillStyle = `rgb(${rv},${gv},${bv})`
-        c.fillRect(x + 3, y + 3, cw - 6, rh - 6)
-        for (let k = 0; k < 42; k++) {
-          oval(
-            x + 5 + r() * (cw - 10),
-            y + 5 + r() * (rh - 10),
-            1 + r() * 3,
-            1 + r() * 2,
-            r() * 3,
-            r() < 0.5 ? 'rgba(65,56,42,0.12)' : 'rgba(255,248,232,0.18)',
-          )
-        }
-      }
-    }
-  })
-}
-
-// Yunnan clay-tile pitched roof texture
 export function tileRoofTex() {
   return paint(512, (c, r) => {
     c.fillStyle = '#3d4f52'
@@ -213,10 +171,30 @@ export function tileRoofTex() {
 // Authentic Yunnan park/zoo building wall facade with dado plinth, plaster & windows
 export function parkFacade(style = 'park') {
   const palettes = {
-    house: { wall: '#d5cbb8', dado: '#8b8378', trim: '#5f4738', win: '#2a3b42' },
-    theatre: { wall: '#c9c2b4', dado: '#716e66', trim: '#3f5355', win: '#23333a' },
-    retail: { wall: '#dfd1ba', dado: '#927864', trim: '#7a4636', win: '#2d3f44' },
-    stone: { wall: '#b8b2a6', dado: '#7c786e', trim: '#4f4e48', win: '#273438' },
+    house: {
+      wall: '#d5cbb8',
+      dado: '#8b8378',
+      trim: '#5f4738',
+      win: '#2a3b42',
+    },
+    theatre: {
+      wall: '#c9c2b4',
+      dado: '#716e66',
+      trim: '#3f5355',
+      win: '#23333a',
+    },
+    retail: {
+      wall: '#dfd1ba',
+      dado: '#927864',
+      trim: '#7a4636',
+      win: '#2d3f44',
+    },
+    stone: {
+      wall: '#b8b2a6',
+      dado: '#7c786e',
+      trim: '#4f4e48',
+      win: '#273438',
+    },
     park: { wall: '#d8d2c6', dado: '#858075', trim: '#4e5d56', win: '#26393d' },
   }
   const p = palettes[style] || palettes.park
@@ -228,7 +206,8 @@ export function parkFacade(style = 'park') {
     for (let i = 0; i < 260; i++) {
       const x = r() * 512,
         y = r() * 512
-      c.fillStyle = r() < 0.5 ? 'rgba(65,58,48,0.045)' : 'rgba(255,250,238,0.07)'
+      c.fillStyle =
+        r() < 0.5 ? 'rgba(65,58,48,0.045)' : 'rgba(255,250,238,0.07)'
       c.fillRect(x, y, 8 + r() * 40, 20 + r() * 80)
     }
     // cornice frieze band at top
@@ -285,6 +264,8 @@ export function sky(scene) {
 
   const uniforms = {
     noiseMap: { value: noise },
+    panorama: atmosphere,
+    skyTurn: { value: skyTurn },
     uSunDir: { value: new T.Vector3(42, 62, -26).normalize() },
     uSunset: { value: 0.0 },
   }
@@ -299,6 +280,8 @@ export function sky(scene) {
       void main(){direction=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
       fragmentShader: `
       uniform sampler2D noiseMap;
+      uniform sampler2D panorama;
+      uniform float skyTurn;
       uniform vec3 uSunDir;
       uniform float uSunset;
       varying vec3 direction;
@@ -331,19 +314,25 @@ export function sky(scene) {
         // Solar disc & warm aureole
         vec3 sunTint=mix(vec3(1.,.86,.62),vec3(1.,.55,.28),uSunset);
         col+=sunTint*(.28*pow(sun,8.)+2.0*pow(sun,280.)+16.*pow(sun,4200.));
+        vec2 skyUv=vec2((atan(d.z,d.x)+skyTurn)*.15915494+.5,asin(clamp(h,0.,1.))*.31830989+.5);
+        vec3 skyRadiance=texture2D(panorama,skyUv).rgb;
+        // Keep only the cloud field above the skyline. The panorama has no
+        // local buildings or ground features from the capture location.
+        vec3 clear=mix(vec3(.92,.96,1.02),skyRadiance*vec3(1.21,1.32,1.48),smoothstep(0.,.19,h));
+        col=mix(mix(clear,col,.13),col,uSunset);
         // Distant Kunming Western Hills (西山) layered ridge silhouettes along the horizon
         float az=atan(d.x,d.z);
         float ridgeFar=.032+.024*sin(az*3.0+.8)+.014*sin(az*7.0+2.1)+.007*cos(az*15.0-.4);
         float ridgeNear=.015+.016*sin(az*4.0+1.9)+.009*cos(az*9.0+.5)+.004*sin(az*19.0);
         // Slightly taller Sleeping Beauty (睡美人) hills to the west-southwest
-        ridgeFar+=.026*exp(-pow(az+1.85,2.)/0.45);
-        float farMask=smoothstep(ridgeFar+.004,ridgeFar-.004,d.y);
-        float nearMask=smoothstep(ridgeNear+.003,ridgeNear-.003,d.y);
+        ridgeFar+=.026*exp(-(az+1.85)*(az+1.85)/0.45);
+        float farMask=1.-smoothstep(ridgeFar-.004,ridgeFar+.004,d.y);
+        float nearMask=1.-smoothstep(ridgeNear-.003,ridgeNear+.003,d.y);
         vec3 farCol=mix(vec3(.56,.66,.72),vec3(.56,.41,.42),uSunset);
         vec3 nearCol=mix(vec3(.42,.52,.50),vec3(.36,.28,.30),uSunset);
         col=mix(col,farCol,farMask*.62);
         col=mix(col,nearCol,nearMask*.75);
-        float groundMask=smoothstep(0.006,-0.045,d.y);
+        float groundMask=1.-smoothstep(-.045,.006,d.y);
         vec3 valleyCol=mix(vec3(.37,.48,.41),vec3(.31,.24,.25),uSunset);
         col=mix(col,valleyCol,groundMask*0.92);
         gl_FragColor=vec4(col,1.);

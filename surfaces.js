@@ -18,7 +18,7 @@ export function groundMaterial() {
   const turf = (layer) => scan('grass_ground_' + layer, 1160 / 7, 800 / 7)
   return new T.MeshStandardMaterial({
     map: turf('diff'),
-    color: new T.Color(0.97, 1.82, 1.18),
+    color: new T.Color(0.89, 1.34, 0.96),
     vertexColors: true,
     normalMap: turf('nor_gl'),
     normalScale: new T.Vector2(0.52, 0.52),
@@ -80,4 +80,27 @@ export function pathMaterial() {
     roughness: 1,
     side: T.DoubleSide,
   })
+}
+
+// Physical scan widths in metres. UVs here are in metres as well.
+export function habitatSurface(name, scale, color, strength = 0.68) {
+  const layer = (key) => scan(name + '_' + key, 1 / scale, 1 / scale)
+  const arm = layer('arm')
+  return new T.MeshStandardMaterial({
+    color,
+    map: layer('diff'),
+    normalMap: layer('nor_gl'),
+    normalScale: new T.Vector2(strength, strength),
+    roughnessMap: arm,
+    roughness: 1,
+    aoMap: arm,
+    aoMapIntensity: 0.76,
+  })
+}
+export function footwaySurface() {
+  const m = habitatSurface('concrete_pavement_02', 1.8, 0xf3f6ff, 0.65)
+  m.side = T.DoubleSide
+  m.polygonOffset = true
+  m.polygonOffsetFactor = -1
+  return m
 }

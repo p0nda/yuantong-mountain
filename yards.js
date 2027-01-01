@@ -1,3 +1,4 @@
+import { catYards } from './carnivore-fittings.js'
 import * as T from 'three'
 import { ENCLOSURES } from './park-data.js'
 import { height, pip, polyEdgeDist } from './park.js'
@@ -214,40 +215,62 @@ function grass(parent, enc, seed, dense) {
   const rand = seeded(seed),
     pos = [],
     col = []
-  const base = new T.Color(0x243316),
-    tip = new T.Color()
-  for (let i = 0; i < w * d * 4; i++) {
+  const base = new T.Color(0x3d3924)
+  const dry = new T.Color(0x988353),
+    green = new T.Color(0x6a7739)
+  const tip = new T.Color(),
+    mid = new T.Color()
+  const vertex = (x, y, z, c) => {
+    pos.push(x, y, z)
+    col.push(c.r, c.g, c.b)
+  }
+  for (let i = 0; i < w * d * 3; i++) {
     const x = x0 + rand() * w,
       z = z0 + rand() * d
     if (!pip(x, z, pts)) continue
     const edge = polyEdgeDist(x, z, pts)
+    const cover =
+      0.51 +
+      0.19 * Math.sin(1.13 * x + 0.58 * z) +
+      0.15 * Math.cos(z * 2.1) +
+      0.14 * Math.sin(x * 2.42 - z * 0.67)
     if (
       edge < 0.55 ||
-      edge > (dense ? 7.1 : 3.35) + Math.sin(x * 0.5 + Math.cos(z * 0.6)) * 1.65
+      edge >
+        (dense ? 7.1 : 3.35) + Math.sin(x * 0.5 + Math.cos(z * 0.6)) * 1.65 ||
+      rand() > cover + 0.17
     )
       continue
-    const q = rand() * 0.12 + 0.052
-    for (let k = 0; k < 11; k++) {
-      const u = x + rand() * 0.55 - 0.27,
-        v = z + rand() * 0.55 - 0.27,
-        y = height(u, v) + 0.052
-      const h = q * (rand() * 0.87 + 0.64),
-        a = rand() * 6.28
-      const s = Math.sin(a) * 0.024,
-        c = Math.cos(a) * 0.024
-      pos.push(u + s, y, v + c, u - s, y, v - c, u + 4 * c, y + h, v - 4 * s)
-      tip.setHSL(0.19 + rand() * 0.076, 0.49, 0.21 + rand() * 0.26)
-      col.push(
-        base.r,
-        base.g,
-        base.b,
-        tip.r * 0.56,
-        tip.g * 0.56,
-        tip.b * 0.56,
-        tip.r,
-        tip.g,
-        tip.b,
-      )
+    const q = (0.058 + 0.107 * rand()) * (0.69 + 0.56 * cover)
+    const y = height(x, z) + 0.056
+    // Narrow bent leaves radiate from one clump, with dark roots and
+    // straw-coloured tips on the drier patches at the centre of the yard.
+    for (let k = 0; k < 5; k++) {
+      const a = k * 2.4 + rand() * 0.84
+      const h = q * (rand() * 0.7 + 0.55)
+      const reach = h * (0.4 + rand() * 0.62)
+      const width = 0.003 + rand() * 0.006
+      const u = x + rand() * 0.21 - 0.105,
+        v = z + rand() * 0.21 - 0.105
+      const s = Math.sin(a),
+        c = Math.cos(a)
+      const xx = u + reach * c * 0.33,
+        zz = v - reach * s * 0.33,
+        yy = y + h * 0.69
+      tip
+        .copy(dry)
+        .lerp(green, Math.min(1, cover + 0.37 * rand()))
+        .multiplyScalar(0.64 + rand() * 0.55)
+      mid.copy(base).lerp(tip, 0.56)
+      vertex(u + s * width, y, v + c * width, base)
+      vertex(u - s * width, y, v - c * width, base)
+      vertex(xx + s * width * 0.69, yy, zz + c * width * 0.69, mid)
+      vertex(xx + s * width * 0.69, yy, zz + c * width * 0.69, mid)
+      vertex(u - s * width, y, v - c * width, base)
+      vertex(xx - s * width * 0.69, yy, zz - c * width * 0.69, mid)
+      vertex(xx + s * width * 0.69, yy, zz + c * width * 0.69, mid)
+      vertex(xx - s * width * 0.69, yy, zz - c * width * 0.69, mid)
+      vertex(u + reach * c, y + h, v - reach * s, tip)
     }
   }
   const g = new T.BufferGeometry()
@@ -266,6 +289,7 @@ export function habitatDetails(scene, parts, material) {
   elephantHouse(scene, parts, material)
   giraffeHouse(scene, parts, material)
   const b = parts(scene, material)
+  const yards = catYards(scene, b)
   for (const [i, enc] of ENCLOSURES.carnivore.entries()) {
     const x = [-31, -89, -138, -177][i],
       z = [-95, -115, -135, -134][i],
@@ -275,13 +299,30 @@ export function habitatDetails(scene, parts, material) {
         b.box(0x654633, x + dx, y + 1.65, z + dz, 0.24, 3.3, 0.24)
     for (let k = 0; k < 13; k++)
       b.box(0x89694d, x, y + 3.25, z - 2.27 + 0.38 * k, 7.45, 0.22, 0.368)
-    b.beam(
-      0x694a34,
-      0.33,
-      new V(x - 2.1, y + 0.34, z - 2),
-      new V(x + 4.2, y + 0.6, z - 3.6),
-    )
+    yards.build(enc, x, y, z, i)
+    for (const side of [-1, 1]) {
+      b.box(0x47372b, x, y + 3.04, z + side * 1.75, 7.17, 0.22, 0.25)
+      for (const end of [-1, 1]) {
+        const support = new V(x + 3 * end, y + 2.22, z + side * 1.75)
+        b.beam(
+          0x514032,
+          0.092,
+          support,
+          new V(x + 2.13 * end, y + 3.01, z + side * 1.75),
+        )
+        b.box(
+          0x454d49,
+          x + 3 * end,
+          y + 0.34,
+          z + side * 1.75,
+          0.296,
+          0.62,
+          0.296,
+        )
+      }
+    }
   }
+  yards.finish()
   b.finish()
   ;[
     ENCLOSURES.elephant_main,

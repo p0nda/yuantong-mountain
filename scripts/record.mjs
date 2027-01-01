@@ -6,17 +6,21 @@ import { createServer } from 'vite'
 import { mkdir, writeFile, access } from 'node:fs/promises'
 import { resolve } from 'node:path'
 
-import { clips as shots, sourceFPS as fps } from './shots.mjs'
+import {
+  clips as shots,
+  sourceFPS as fps,
+  frameDir,
+  width,
+  probe,
+} from './shots.mjs'
 
 const chromePath =
   process.env.CHROME ||
   ['/usr/bin/chromium', '/usr/bin/google-chrome'].find((p) => existsSync(p))
 if (!chromePath) throw Error('No Chromium/Chrome executable found')
 
-const out = resolve(
-  process.env.FRAMES || 'node_modules/.cache/yuantong-film-v3',
-)
-const width = Number(process.env.WIDTH || 896)
+const out = resolve(frameDir)
+console.log('Frame directory:', out)
 
 const inject = `
 window.drawSample=(id,part,duration)=>{
@@ -30,10 +34,17 @@ window.drawSample=(id,part,duration)=>{
   angle=t*.14
   swingAngle=t*1.1
   const p=new V(s.x,0,s.z)
-  const target=new V(s.look[0],0,s.look[1])
-  camera.zoom=({east:.87,monkey:1.02,macaques:8.3,elephant:1.54,lion:4.9,tiger:4.85,rhino:2.72,giraffe:1.04}[id]||1)
+  const [tx,tz]=s.focusPoint??s.look
+  const target=new V(tx,0,tz)
+  camera.zoom=({east:.87,monkey:1.02,macaques:8.3,elephant:1.54,lion:4.9,tiger:6.1,rhino:2.72,giraffe:1.04,hill:1.59,tomb:.81}[id]||1)
   camera.updateProjectionMatrix()
-  if(id==='sakura'){
+  if(id==='hill'||id==='tomb'){
+    const d=p.clone().sub(target)
+    d.applyAxisAngle(new V(0,1,0),(part-.5)*(id==='hill'?.18:.105))
+    p.copy(target).addScaledVector(d,1.08-.12*part)
+    p.y=height(p.x,p.z)+1.83
+    target.y=height(tx,tz)+s.focusH
+  }else if(id==='sakura'){
     distance=s.m+part*5.2
     p.copy(route.getPointAt(distance/length))
     target.copy(route.getPointAt((distance+14)/length))
@@ -57,7 +68,7 @@ window.drawSample=(id,part,duration)=>{
     }
   }else{
     const vector=p.clone().sub(target)
-    const turn=id==='lion'?-.043+.031*part:(part-.5)*(id==='east'?.062:id==='rhino'?.14:.086)
+    const turn=id==='lion'?-.043+.031*part:id==='tiger'?(part-.5)*.029:(part-.5)*(id==='east'?.062:id==='rhino'?.14:.086)
     vector.applyAxisAngle(new V(0,1,0),turn)
     p.copy(target).addScaledVector(vector,1.04-part*.075)
     target.y=height(target.x,target.z)+(s.lookH??2) - (id==='giraffe'?.4:id==='east'?.1:.23)
@@ -79,7 +90,7 @@ window.drawSample=(id,part,duration)=>{
   }
   petals.visible=id==='sakura'
   if(petals.visible){fall(time);petals.instanceMatrix.needsUpdate=true}
-  renderer.render(scene,camera)
+  renderFrame(scene,camera,true,sunset)
   return canvas.toDataURL('image/jpeg',.92).split(',')[1]
 }
 `
@@ -113,18 +124,18 @@ try {
   const page = await browser.newPage({
     viewport: { width, height: (width * 9) / 16 },
   })
+  const errors = []
   page.on('console', (m) => {
-    if (m.type() === 'error') console.error(m.text())
+    if (m.type() === 'error') errors.push(m.text())
   })
-  page.on('pageerror', console.error)
+  page.on('pageerror', (e) => errors.push(e.message))
   await page.goto(server.resolvedUrls.local[0], { timeout: 90000 })
   await page.waitForFunction(() => window.drawSample !== undefined, null, {
     timeout: 90000,
   })
   for (const [id, duration] of shots) {
-    if (process.env.ONLY && !process.env.ONLY.split(',').includes(id)) continue
     await mkdir(out + '/' + id, { recursive: true })
-    const count = process.env.PROBE ? 2 : Math.round(duration * fps)
+    const count = probe ? 2 : Math.round(duration * fps)
     for (let i = 0; i < count; i++) {
       const dest = out + '/' + id + '/' + String(i).padStart(4, '0') + '.jpg'
       if (
@@ -140,6 +151,7 @@ try {
         ([id, t, duration]) => window.drawSample(id, t, duration),
         [id, i / Math.max(1, count - 1), duration],
       )
+      if (errors.length) throw Error(errors.join('\n'))
       await writeFile(dest, Buffer.from(jpeg, 'base64'))
       console.log(id, i, count, Date.now() - start, 'ms')
     }

@@ -1,3 +1,4 @@
+import { habitatSurface, groundMaterial } from './surfaces.js'
 import { MeshSurfaceSampler } from 'three/addons/math/MeshSurfaceSampler.js'
 import { monkeyStudy } from './monkey.js'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
@@ -6,7 +7,7 @@ import * as T from 'three'
 import { grain, hide } from './materials.js'
 import { giraffe, giraffeHide, bigCat } from './savanna.js'
 import { height } from './park.js'
-import { ENCLOSURES } from './park-data.js'
+import { ENCLOSURES, MONKEY_HILL } from './park-data.js'
 const V = T.Vector3
 const sphere = new T.SphereGeometry(1, 14, 10)
 function put(parent, geometry, material, x, y, z) {
@@ -1032,7 +1033,7 @@ function polyCenter(pts) {
 
 // Triangulate the surveyed outline first. Midpoint subdivision retains the
 // perimeter exactly, including narrow notches that a rectangular grid lost.
-function buildPolyFloor(parent, pts, mat, yOffset = 0.08, repeat = 10) {
+function buildPolyFloor(parent, pts, mat, yOffset = 0.08) {
   const pos = [],
     uv = [],
     colors = []
@@ -1051,12 +1052,16 @@ function buildPolyFloor(parent, pts, mat, yOffset = 0.08, repeat = 10) {
     }
     for (const [x, z] of [a, c, b]) {
       pos.push(x, height(x, z) + yOffset, z)
-      uv.push(x / repeat, z / repeat)
+      uv.push(x, -z)
       const q =
         0.82 +
         0.07 * Math.sin(x * 1.17 + Math.cos(z * 1.3)) +
         0.07 * Math.cos(0.85 * z - x)
-      colors.push(q, q, q)
+      const wear =
+        0.92 +
+        0.08 * Math.sin(x * 0.63 + Math.sin(z * 0.52) * 2.1) +
+        0.085 * Math.cos(z * 0.62 + x * 0.17)
+      colors.push(q * wear * 1.12, q * wear * 1.07, q * wear)
     }
   }
   for (const face of T.ShapeUtils.triangulateShape(
@@ -1185,23 +1190,24 @@ function buildPolyFence(
 export function buildAllHabitats(scene) {
   const animations = []
   // 1. Monkey Hill (exact OSM double contours way/1137593421 & way/1254790749)
-  animations.push(monkeyStudy(scene, null, macaque))
+  // A blink or trunk deformation only needs new geometry at viewing
+  // distance. Sample absolute time on re-entry, including after a map jump.
+  function animate(x, z, update, phase = 0) {
+    animations.push((time, camera) => {
+      if (
+        !camera ||
+        (camera.position.x - x) ** 2 + (camera.position.z - z) ** 2 < 110 ** 2
+      )
+        update(time + phase)
+    })
+  }
+  animate(...MONKEY_HILL.center, monkeyStudy(scene, null, macaque))
 
   const sand = grain('sand')
   sand.repeat.set(3, 3)
   const wood = grain('bark')
-  const sandMat = new T.MeshStandardMaterial({
-    map: sand,
-    bumpMap: sand,
-    bumpScale: 0.04,
-    color: 0xcab092,
-    roughness: 0.94,
-  })
-  const soilMat = new T.MeshStandardMaterial({
-    map: sand,
-    color: 0xa28c72,
-    roughness: 0.96,
-  })
+  const sandMat = habitatSurface('dirt_floor', 2.07, 0xddcbb3, 0.56)
+  const soilMat = habitatSurface('forest_ground_04', 3.15, 0xffefda, 0.88)
   const stoneCurb = new T.MeshStandardMaterial({
     map: sand,
     color: 0xa59a8e,
@@ -1233,7 +1239,7 @@ export function buildAllHabitats(scene) {
   const eleSkin = solid(0xa8a39f)
   eleSkin.map = eleSkin.bumpMap = hide(false)
   eleSkin.bumpScale = 0.045
-  buildPolyFloor(eleGroup, ENCLOSURES.elephant_main.pts, sandMat, 0.06, 12)
+  buildPolyFloor(eleGroup, ENCLOSURES.elephant_main.pts, sandMat, 0.06)
   buildPolyFence(eleGroup, ENCLOSURES.elephant_main.pts, {
     curbMat: stoneCurb,
     railMat: steelMat,
@@ -1305,10 +1311,10 @@ export function buildAllHabitats(scene) {
       zoom: sc < 0.8 ? 5.5 : 3.2,
     }
     const anim = elephant(g, eleSkin)
-    animations.push((t) => anim(t + x * 0.1))
+    animate(x, z, anim, x * 0.1)
   }
   // Elephant west yard
-  buildPolyFloor(eleGroup, ENCLOSURES.elephant_west.pts, soilMat, 0.06, 10)
+  buildPolyFloor(eleGroup, ENCLOSURES.elephant_west.pts, soilMat, 0.06)
   buildPolyFence(eleGroup, ENCLOSURES.elephant_west.pts, {
     curbMat: stoneCurb,
     railMat: steelMat,
@@ -1321,14 +1327,14 @@ export function buildAllHabitats(scene) {
   const eg = group(eleGroup, ewX, height(ewX, ewZ) + 0.04, ewZ)
   eg.rotation.y = 0.6
   const ewAnim = elephant(eg, eleSkin)
-  animations.push((t) => ewAnim(t + 2.4))
+  animate(ewX, ewZ, ewAnim, 2.4)
 
   // 3. Rhino Enclosure (way/1205146733, 1,316 m2) — faux-log fence matching reference photo
   const rhGroup = group(scene, 0, 0, 0)
   const rhSkin = solid(0xdec7ac)
   rhSkin.map = rhSkin.bumpMap = hide(false)
   rhSkin.bumpScale = 0.045
-  buildPolyFloor(rhGroup, ENCLOSURES.rhino.pts, sandMat, 0.06, 9)
+  buildPolyFloor(rhGroup, ENCLOSURES.rhino.pts, sandMat, 0.06)
   buildPolyFence(rhGroup, ENCLOSURES.rhino.pts, {
     curbMat: stoneCurb,
     railMat: logMat,
@@ -1365,7 +1371,7 @@ export function buildAllHabitats(scene) {
   contactShadow(rhGroup, rcX + 0.8, rcZ + 6.5, 1.52, 2.65, r1.rotation.y)
   r1.userData.subject = { stop: 'rhino', center: 0.64, zoom: 4.6 }
   const rAnim1 = restingRhino(r1, rhSkin)
-  animations.push(rAnim1)
+  animate(rcX, rcZ, rAnim1)
   const r2 = group(
     rhGroup,
     rcX - 7.5,
@@ -1377,7 +1383,7 @@ export function buildAllHabitats(scene) {
   r2.scale.setScalar(0.92)
   r2.userData.subject = { stop: 'rhino', center: 0.64, zoom: 5.1 }
   const rAnim2 = restingRhino(r2, rhSkin)
-  animations.push((t) => rAnim2(t + 3.1))
+  animate(rcX, rcZ, rAnim2, 3.1)
 
   // 4. Giraffe Enclosure (way/1152830551, 1,307 m2)
   const gfGroup = group(scene, 0, 0, 0)
@@ -1385,9 +1391,11 @@ export function buildAllHabitats(scene) {
     map: giraffeHide(),
     roughness: 0.85,
   })
-  const turf = soilMat.clone()
-  turf.color.setHex(0x80904b)
-  buildPolyFloor(gfGroup, ENCLOSURES.giraffe.pts, turf, 0.06, 10)
+  const turf = groundMaterial()
+  turf.color.setRGB(0.89, 1.38, 0.88)
+  turf.map.repeat.set(1 / 6, 1 / 6)
+  turf.normalMap.repeat.set(1 / 6, 1 / 6)
+  buildPolyFloor(gfGroup, ENCLOSURES.giraffe.pts, turf, 0.06)
   buildPolyFence(gfGroup, ENCLOSURES.giraffe.pts, {
     curbMat: stoneCurb,
     railMat: new T.MeshStandardMaterial({
@@ -1422,13 +1430,13 @@ export function buildAllHabitats(scene) {
       zoom: sc < 0.85 ? 3.1 : 2,
     }
     const ga = giraffe(gg, gfMat)
-    animations.push((t) => ga(t + dx))
+    animate(gcX, gcZ, ga, dx)
   }
 
   // 5. Carnivore Enclosures (猛兽区: white tiger & African lion)
   const caGroup = group(scene, 0, 0, 0)
   ENCLOSURES.carnivore.forEach((enc, idx) => {
-    buildPolyFloor(caGroup, enc.pts, soilMat, 0.06, 9)
+    buildPolyFloor(caGroup, enc.pts, soilMat, 0.06)
     buildPolyFence(caGroup, enc.pts, {
       curbMat: stoneCurb,
       railMat: steelMat,
@@ -1464,11 +1472,11 @@ export function buildAllHabitats(scene) {
     cat.rotation.y = [2.26, 2.29, -2.23, 2.68][idx]
     contactShadow(caGroup, cx, cz, 1, 2.04, cat.rotation.y)
     const anim = bigCat(cat, idx < 2 ? 0xe7dfd2 : 0xc99c62, idx < 2)
-    animations.push((t) => anim(t + idx * 1.4))
+    animate(cx, cz, anim, idx * 1.4)
   })
 
   // 6. Panda/Red Panda House yard (way/1152830484)
-  buildPolyFloor(scene, ENCLOSURES.panda.pts, soilMat, 0.06, 10)
+  buildPolyFloor(scene, ENCLOSURES.panda.pts, soilMat, 0.06)
   buildPolyFence(scene, ENCLOSURES.panda.pts, {
     curbMat: stoneCurb,
     railMat: logMat,

@@ -1,3 +1,10 @@
+import {
+  plazaPavers,
+  plasterBand,
+  stucco,
+  storefront,
+  lanterns,
+} from './entrance-details.js'
 import * as T from 'three'
 import { MONUMENTS } from './park-data.js'
 import { plazaLevel, height } from './park.js'
@@ -25,6 +32,11 @@ export function letters(
   gradient.addColorStop(0, '#fff9d6')
   gradient.addColorStop(0.4, color)
   gradient.addColorStop(1, color)
+  if (text === '昆明动物园') {
+    gradient.addColorStop(0.49, '#ffe999')
+    gradient.addColorStop(0.54, '#bc791e')
+    gradient.addColorStop(0.83, '#ffe492')
+  }
   ctx.fillStyle = gradient
   ctx.lineWidth = 5
   ctx.strokeStyle = '#663817'
@@ -34,7 +46,7 @@ export function letters(
       y = c.height * (vertical ? a : 0.52)
     ctx.save()
     ctx.translate(x, y)
-    ctx.scale(text === '昆明动物园' ? 0.49 : 1, 1)
+    if (text === '昆明动物园') ctx.transform(0.49, 0, -0.076, 1, 0, 0)
     ctx.strokeText(s, 0, 0)
     ctx.fillText(s, 0, 0)
     ctx.restore()
@@ -74,38 +86,66 @@ export function buildEntrance(scene, parts, material, stone) {
     trim = 0xe3d8c0,
     iron = 0x413d35,
     bronze = 0xa38447
-  b.box(0xc0b39c, 0, -0.07, 16.8, 43, 0.56, 20)
-  for (let j = 0; j < 27; j++)
-    b.box(0x8a7c69, 0, 0.214, 7.7 + j * 0.64, 42, 0.006, 0.016)
-  for (let i = -9; i <= 9; i++)
-    b.box(0x545452, i * 2.23, 0.216, 16.55, 0.085, 0.026, 18)
-  for (let i = 0; i < 8; i++) {
-    const d = 7.6 - i * 0.42
-    p.box(
-      0xdbd2bd,
-      0,
-      (i + 1) * 0.076 + 0.055,
-      d - 0.225,
-      39,
-      (i + 1) * 0.152 + 0.122,
-      0.47,
-    )
-    b.box(0x8a8174, 0, (i + 1) * 0.152 + 0.07, d, 39, 0.05, 0.043)
-  }
-  b.box(0xd1c3ad, 0, 0.85, -1.75, 39, 0.73, 12)
+  plazaPavers(root)
+  const render = stucco(root, parts)
+  const scroll = plasterBand(root)
+  lanterns(root, b)
   for (const dx of [-9.75, -3.25, 3.25, 9.75]) {
-    b.box(pale, dx, 3.78, 0, 0.75, 5.16, 3.4)
+    render.box(pale, dx, 3.78, 0, 0.75, 5.16, 3.4)
     for (const side of [-1, 1]) {
-      b.box(0xded4bc, dx, 3.91, side * 1.73, 0.55, 3.98, 0.115)
-      p.box(0xbdad93, dx, 1.68, side * 1.72, 0.88, 0.94, 0.29)
+      render.box(0xf0ede7, dx, 3.91, side * 1.73, 0.55, 3.98, 0.115)
+      p.box(0xe4ddd0, dx, 1.68, side * 1.72, 0.88, 0.94, 0.29)
+      b.box(0x6a625a, dx, 1.32, side * 1.78, 0.95, 0.14, 0.3)
+      b.box(0x8b7d68, dx, 2.02, side * 1.78, 0.91, 0.05, 0.28)
+      for (const offset of [-0.32, 0.32])
+        b.box(0xe9dfcc, dx + offset, 3.98, side * 1.79, 0.043, 3.68, 0.06)
       for (const h of [2.08, 5.84, 6.08])
         b.box(trim, dx, h, side * 1.72, 0.98, 0.12, 0.36)
       b.box(bronze, dx, 2.14, side * 1.88, 0.86, 0.05, 0.05)
     }
   }
-  b.box(pale, 0, 6.42, 0, 21.9, 0.73, 3.7)
+  render.box(pale, 0, 6.42, 0, 21.9, 0.73, 3.7)
   b.box(0xd1c8b3, 0, 6.02, 0, 21, 0.13, 3.94)
   b.box(trim, 0, 6.85, 0, 22, 0.15, 4.1)
+  for (const bay of [-6.5, 0, 6.5]) {
+    scroll(bay, 6.37, 1.856, 6.06, 0.49, 3)
+    for (const side of [-1, 1]) {
+      for (let j = 0; j < 4; j++) {
+        const angle = new T.Quaternion().setFromAxisAngle(
+          new T.Vector3(0, 0, 1),
+          (-side * Math.PI) / 4,
+        )
+        b.box(
+          0xe5d5b6,
+          bay + side * (2.54 + j * 0.096),
+          5.91 - j * 0.111,
+          1.725,
+          0.087,
+          0.47,
+          0.115,
+          angle,
+        )
+      }
+    }
+  }
+  // Individual spotlights tilt towards the gold characters. Place their
+  // supports on the roof rather than leaving the letters suspended.
+  for (let i = -2; i <= 2; i++) {
+    const px = i * 4.1
+    b.box(iron, px, 7.85, 0.72, 0.058, 2.23, 0.083)
+    b.beam(
+      iron,
+      0.037,
+      new T.Vector3(px, 8.17, 0.71),
+      new T.Vector3(px, 6.87, -1.37),
+    )
+    b.box(iron, px, 7.11, 1.47, 0.063, 0.42, 0.054)
+    const tilt = new T.Quaternion().setFromAxisAngle(
+      new T.Vector3(1, 0, 0),
+      0.57,
+    )
+    b.box(0x4a4b4a, px, 7.29, 1.53, 0.38, 0.267, 0.244, tilt)
+  }
   for (let i = -5; i <= 5; i++) {
     b.box(iron, i * 1.88, 7.4, -0.1, 0.061, 1.42, 0.06)
     b.beam(
@@ -120,6 +160,8 @@ export function buildEntrance(scene, parts, material, stone) {
   for (const bay of [-6.5, 0, 6.5]) {
     b.box(iron, bay, 4.98, -0.22, 5.92, 0.09, 0.13)
     b.box(iron, bay, 5.84, -0.22, 5.92, 0.09, 0.13)
+    for (const h of [5.08, 5.73])
+      b.box(0x988760, bay, h, -0.16, 5.95, 0.04, 0.05)
     for (let i = -14; i <= 14; i++)
       b.box(iron, bay + i * 0.199, 5.39, -0.22, 0.025, 0.94, 0.04)
     for (const side of [-1, 1]) {
@@ -128,48 +170,50 @@ export function buildEntrance(scene, parts, material, stone) {
         b.box(iron, px, 3.08, -1.28 + i * 0.248, 0.045, 3.75, 0.048)
       for (let j = 0; j < 5; j++)
         b.box(bronze, px, 1.4 + j * 0.86, -0.29, 0.054, 0.055, 2.1)
-      const lx = bay + side * 1.32
-      b.sphere(0xc32619, lx, 5.27, 1.31, 0.62, 0.51, 0.62)
-      for (const h of [4.8, 5.74])
-        b.box(0xe0aa3f, lx, h, 1.31, 0.38, 0.094, 0.38)
-      b.box(bronze, lx, 5.9, 1.31, 0.034, 0.33, 0.033)
-      for (let j = -2; j <= 2; j++)
-        b.box(0xd68e28, lx + 0.047 * j, 4.6, 1.31, 0.03, 0.39, 0.03)
     }
   }
   for (const side of [-1, 1]) {
     const cx = side * 12.85
-    b.box(pale, cx, 4.19, -0.8, 5.97, 5.98, 5.3)
+    render.box(pale, cx, 4.19, -0.8, 5.97, 5.98, 5.3)
     b.box(trim, cx, 7.09, -0.8, 6.24, 0.33, 5.62)
     b.box(pale, cx, 7.46, -0.8, 5.98, 0.58, 5.27)
-    b.box(0x304037, cx, 3.46, 1.89, 3.7, 4.48, 0.15)
-    for (let j = -2; j <= 2; j++)
-      b.box(bronze, cx + j * 0.75, 2.98, 1.99, 0.063, 3.46, 0.04)
-    b.box(0x181e20, cx, 4.78, 1.99, 3.76, 0.099, 0.043)
-    b.box(0x195144, cx, 5.27, 2.01, 3.89, 1, 0.08)
-    letters(
-      root,
-      side < 0 ? '售票处' : '咨询服务',
-      [cx, 5.3, 2.07],
-      3.31,
-      0.78,
-      '#ffda7b',
-    )
-    for (let i = 0; i < 18; i++)
-      b.box(0xddd3c2, cx - 2.69 + i * 0.312, 7.49, 1.857, 0.165, 0.36, 0.09)
+    scroll(cx, 7.46, 1.865, 5.95, 0.55, 3)
+    storefront(b, cx, side < 0)
+    p.box(0xe4ddd0, cx + side * 2.37, 1.68, 1.89, 1.0, 0.92, 0.12)
+    p.box(0xe4ddd0, cx - side * 2.37, 1.68, 1.89, 0.98, 0.92, 0.12)
+    if (side < 0) {
+      // Red square shop signs in the December 2024 image, without logos.
+      for (const k of [-1, 0, 1])
+        b.box(0xa72327, cx + k * 1.15, 5.63, 1.94, 1.05, 1.19, 0.155)
+      letters(root, '华莱堡', [cx, 5.63, 2.04], 3.43, 0.95, '#fffbec')
+      b.box(0x982b2b, cx, 4.89, 1.99, 3.43, 0.26, 0.12)
+      letters(root, '汉堡炸鸡', [cx, 4.89, 2.07], 1.96, 0.245, '#fff0d1')
+    } else {
+      b.box(0x1e2828, cx, 5.07, 1.99, 3.93, 1.31, 0.19)
+      letters(root, '咨询服务室', [cx, 4.91, 2.11], 3.38, 0.58, '#ecc165')
+      for (const k of [-1, 0, 1])
+        b.box(iron, cx + k * 1.1, 5.86, 2.19, 0.18, 0.14, 0.4)
+    }
     b.box(0xa53623, side * 10.44, 4.36, 1.98, 0.94, 4.83, 0.15)
+    for (const d of [-1, 1])
+      b.box(0xe0bb75, side * 10.44 + d * 0.439, 4.36, 2.064, 0.019, 4.76, 0.014)
     letters(
       root,
-      side < 0 ? '圆通花潮' : '春满昆明',
+      side < 0 ? '寻忆春城' : '年味圆通',
       [side * 10.44, 4.36, 2.08],
       0.81,
-      4.56,
+      3.96,
       '#ffdb83',
       0,
       true,
     )
     b.box(pale, side * 17.7, 3.1, -0.9, 4.6, 3.82, 4.9)
-    b.box(0x3b4641, side * 17.7, 3.32, 1.59, 3.31, 2.32, 0.08)
+    b.box(0x445357, side * 17.7, 3.32, 1.59, 3.31, 2.32, 0.08)
+    for (let j = -2; j <= 2; j++)
+      b.box(iron, side * 17.7 + j * 0.814, 3.32, 1.655, 0.052, 2.39, 0.078)
+    for (const y of [2.13, 3.85, 4.52])
+      b.box(iron, side * 17.7, y, 1.655, 3.36, 0.068, 0.09)
+    p.box(0xdbd5be, side * 17.83, 1.68, 1.575, 4.28, 0.9, 0.17)
     b.box(trim, side * 17.7, 5.15, -0.9, 4.87, 0.32, 5.2)
     b.box(pale, side * 15, 2.6, -12, 1, 4.2, 18)
   }
@@ -188,5 +232,6 @@ export function buildEntrance(scene, parts, material, stone) {
   }
   s.finish()
   b.finish()
+  render.finish()
   p.finish()
 }
